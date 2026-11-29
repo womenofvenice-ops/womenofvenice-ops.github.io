@@ -146,6 +146,7 @@
       grid-template-columns: 84mm 1fr;
       gap: 12mm;
       flex: 1;
+      min-height: 0;
       align-items: start;
     }
 
@@ -227,6 +228,7 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+      min-height: 0;
     }
     .comp-name-block h1 {
       font-family: 'Playfair Display', Georgia, serif;
@@ -273,19 +275,35 @@
       border-left: 3.5px solid var(--red);
       padding: 8px 12px;
       border-radius: 6px;
-      font-size: 10.5px;
-      line-height: 1.5;
+      font-size: 10px;
+      line-height: 1.45;
+      overflow-wrap: break-word;
     }
+    #compsActors,
+    #compsDirector {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    #compsActors { -webkit-line-clamp: 3; }
+    #compsDirector { -webkit-line-clamp: 2; }
 
-    /* Superpower / Directorial Presence */
+    /* Director's Craft & Presence Note */
     .presence-box {
       background: #FAF5FF;
       border: 1px solid #E9D5FF;
       border-left: 3.5px solid #8B5CF6;
       border-radius: 6px;
       padding: 8px 12px;
-      font-size: 10.5px;
-      line-height: 1.5;
+      font-size: 10px;
+      line-height: 1.45;
+      overflow-wrap: break-word;
+    }
+    #superpowerText {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 4;
+      overflow: hidden;
     }
 
     /* Bottom Footer: Statement + Large Scan-to-Watch QR Code */
@@ -446,7 +464,7 @@
     <div class="comp-masthead">
       <div>
         <div class="comp-studio-mark">Women of Venice · Casting Studio</div>
-        <div class="comp-submark">Biometric Telemetry &amp; Actor Representation Deck</div>
+        <div class="comp-submark">Director Claudio's Camera &amp; Rhythm Notes · Representation Z-Card</div>
       </div>
       <div class="comp-cert-pill" id="certIdEl">WOV-2026-PENDING</div>
     </div>
@@ -458,7 +476,7 @@
       <div class="comp-left-col">
         <!-- Photo Box (Upload gated to verified Owner Mode only) -->
         <div class="comp-photo-box" id="compPhotoBox" style="cursor:default;" title="Performer Headshot">
-          <img id="headshotImg" src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 500' fill='%23E2E8F0'><rect width='400' height='500' fill='%23EDE8DF'/><circle cx='200' cy='180' r='80' fill='%23D1C7B7'/><path d='M80,450 C80,300 320,300 320,450 Z' fill='%23D1C7B7'/></svg>" alt="Primary Headshot" style="transition: opacity 0.2s ease;">
+          <img id="headshotImg" referrerpolicy="no-referrer" src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 500' fill='%23E2E8F0'><rect width='400' height='500' fill='%23EDE8DF'/><circle cx='200' cy='180' r='80' fill='%23D1C7B7'/><path d='M80,450 C80,300 320,300 320,450 Z' fill='%23D1C7B7'/></svg>" alt="Primary Headshot" style="transition: opacity 0.2s ease;">
           <div class="comp-photo-hover-hint no-print" id="headshotHoverHint" style="display:none;">
             <span style="font-size:24px;margin-bottom:4px;">📷</span>
             <span>Click to Upload / Swap Headshot</span>
@@ -469,11 +487,11 @@
         <!-- Physical Specs Table -->
         <div class="specs-card">
           <table class="specs-table">
-            <tr><td class="specs-label">Playing Age:</td><td class="specs-val" id="specAge">24 – 32</td></tr>
-            <tr><td class="specs-label">Height:</td><td class="specs-val" id="specHeight">174 cm (5'8.5")</td></tr>
-            <tr><td class="specs-label">Eyes:</td><td class="specs-val" id="specEyes">Hazel / Green</td></tr>
-            <tr><td class="specs-label">Hair:</td><td class="specs-val" id="specHair">Chestnut Brown</td></tr>
-            <tr><td class="specs-label">Languages:</td><td class="specs-val" id="specLang">Italian (Native), English (Fluent)</td></tr>
+            <tr><td class="specs-label">Playing Age:</td><td class="specs-val" id="specAge">—</td></tr>
+            <tr><td class="specs-label">Height:</td><td class="specs-val" id="specHeight">—</td></tr>
+            <tr><td class="specs-label">Eyes:</td><td class="specs-val" id="specEyes">—</td></tr>
+            <tr><td class="specs-label">Hair:</td><td class="specs-val" id="specHair">—</td></tr>
+            <tr><td class="specs-label">Languages:</td><td class="specs-val" id="specLang">—</td></tr>
             <tr><td class="specs-label">Representation:</td><td class="specs-val" id="specRep">Direct Studio Roster · Venice</td></tr>
           </table>
         </div>
@@ -488,7 +506,7 @@
 
         <!-- Prominent 240px SVG Spider Radar -->
         <div class="radar-box">
-          <div class="radar-header">4-Axis Craft Telemetry Footprint</div>
+          <div class="radar-header" id="radarHeaderEl">Camera &amp; Rhythm Craft Notes (4-Axis)</div>
           <div class="radar-svg-wrap">
             <svg viewBox="-40 0 380 300" style="width:100%;height:auto;overflow:visible;">
               <polygon points="150,30 270,150 150,270 30,150" fill="none" stroke="rgba(28,43,44,0.08)" stroke-width="1"/>
@@ -516,15 +534,15 @@
 
         <!-- Casting Comps -->
         <div class="comps-container">
-          <div style="font-weight:800;font-size:9.5px;text-transform:uppercase;color:var(--red);margin-bottom:2px;">Casting Lane &amp; Comps</div>
-          <div id="compsActors"><b>Actors:</b> Pending Stage 1 screen test analysis</div>
+          <div style="font-weight:800;font-size:9.5px;text-transform:uppercase;color:var(--red);margin-bottom:2px;">Casting Lane &amp; Reference Comps</div>
+          <div id="compsActors"><b>Energy Comps:</b> Stage 1 camera &amp; rhythm study pending</div>
           <div id="compsDirector" style="color:var(--text-light);margin-top:2px;"><b>Director Lane:</b> Women of Venice Studio Roster</div>
         </div>
 
-        <!-- Directorial Superpower -->
+        <!-- Director's Craft & Presence Note -->
         <div class="presence-box">
-          <div style="font-weight:800;font-size:9.5px;text-transform:uppercase;color:#7C3AED;margin-bottom:2px;">Directorial Superpower</div>
-          <span id="superpowerText">Directorial craft assessment pending Stage 1 screen test analysis.</span>
+          <div style="font-weight:800;font-size:9.5px;text-transform:uppercase;color:#7C3AED;margin-bottom:2px;">Director's Presence &amp; Rhythm Note</div>
+          <span id="superpowerText">Director Claudio's camera &amp; rhythm notes unlock once your Stage 1 take is reviewed.</span>
         </div>
 
       </div>
@@ -534,8 +552,8 @@
     <!-- Bottom Bar: Statement + QR Code -->
     <div class="comp-footer-grid">
       <div class="footer-statement">
-        <b>Women of Venice Studio · Studio-Reviewed Performance Assessment</b>
-        Performance metrics generated by CLAUD-IA Autonomous Vision Desk. Data processing information: see Privacy Notice.
+        <b>Women of Venice Studio · Private Sandbox by Default</b>
+        Craft framing, stillness &amp; vocal pacing notes by Director Claudio. Private until explicit publication consent; 1-click GDPR Art. 17 erasure active on your screener.
       </div>
 
       <div class="qr-block">
@@ -555,27 +573,27 @@
       <div class="modal-grid">
         <div>
           <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">Playing Age</label>
-          <input type="text" id="inAge" class="modal-input" value="24 – 32">
+          <input type="text" id="inAge" class="modal-input" value="" placeholder="e.g. 24 – 32">
         </div>
         <div>
           <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">Height</label>
-          <input type="text" id="inHeight" class="modal-input" value="174 cm (5'8.5&quot;)">
+          <input type="text" id="inHeight" class="modal-input" value="" placeholder="e.g. 174 cm (5'8.5&quot;)">
         </div>
         <div>
           <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">Eye Color</label>
-          <input type="text" id="inEyes" class="modal-input" value="Hazel / Green">
+          <input type="text" id="inEyes" class="modal-input" value="" placeholder="e.g. Hazel / Green">
         </div>
         <div>
           <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">Hair Color</label>
-          <input type="text" id="inHair" class="modal-input" value="Chestnut Brown">
+          <input type="text" id="inHair" class="modal-input" value="" placeholder="e.g. Chestnut Brown">
         </div>
         <div style="grid-column:1/-1;">
           <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">Languages</label>
-          <input type="text" id="inLang" class="modal-input" value="Italian (Native), English (Fluent)">
+          <input type="text" id="inLang" class="modal-input" value="" placeholder="e.g. Italian (Native), English (Fluent)">
         </div>
         <div style="grid-column:1/-1;">
           <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">Agency / Representation</label>
-          <input type="text" id="inRep" class="modal-input" value="Direct Studio Roster · Venice">
+          <input type="text" id="inRep" class="modal-input" value="" placeholder="Direct Studio Roster · Venice">
         </div>
       </div>
 
@@ -595,9 +613,71 @@
       }); 
     }
 
+    const DEFAULT_HEADSHOT_SVG = "data:image/svg+xml," + encodeURIComponent(
+      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 500'><rect width='400' height='500' fill='#EDE8DF'/><circle cx='200' cy='180' r='80' fill='#D1C7B7'/><path d='M80,450 C80,300 320,300 320,450 Z' fill='#D1C7B7'/></svg>"
+    );
+
+    function normSpecKey_(name) {
+      return String(name || "").replace(/[.\-_]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+    }
+
+    function toSafeHttpsUrl_(url) {
+      const s = String(url || "").trim();
+      if (!s) return "";
+      if (/^data:image\//i.test(s)) return s;
+      if (!/^https?:\/\//i.test(s)) return "";
+      return s.replace(/^http:\/\//i, "https://");
+    }
+
+    function applyHeadshotSrc_(rawUrl, cacheKeyName, fallbackSrc) {
+      const imgEl = document.getElementById("headshotImg");
+      if (!imgEl) return;
+      const safeFallback = toSafeHttpsUrl_(fallbackSrc) || DEFAULT_HEADSHOT_SVG;
+      const safeUrl = toSafeHttpsUrl_(rawUrl);
+
+      imgEl.referrerPolicy = "no-referrer";
+      if (!safeUrl) {
+        imgEl.onerror = null;
+        imgEl.src = safeFallback;
+        return;
+      }
+      imgEl.onerror = function() {
+        this.onerror = null;
+        this.src = safeFallback;
+        if (cacheKeyName) {
+          const nk = normSpecKey_(cacheKeyName);
+          try {
+            if (nk) localStorage.removeItem("wov_cached_headshot_" + nk);
+            localStorage.removeItem("wov_cached_headshot_" + cacheKeyName);
+          } catch (eRm) {}
+        }
+      };
+      imgEl.src = safeUrl;
+    }
+
     function safeScore(v) {
+      if (v === null || v === undefined || String(v).trim() === "") return null;
       const n = Number(v);
-      return (!isNaN(n) && n >= 0 && n <= 100) ? Math.round(n) : 80;
+      return (!isNaN(n) && n >= 0 && n <= 100) ? Math.round(n) : null;
+    }
+
+    function applySpecsToDomAndModal_(specs) {
+      if (!specs || typeof specs !== "object") return;
+      const map = [
+        ["specAge", "inAge", specs.age, "—"],
+        ["specHeight", "inHeight", specs.height, "—"],
+        ["specEyes", "inEyes", specs.eyes, "—"],
+        ["specHair", "inHair", specs.hair, "—"],
+        ["specLang", "inLang", specs.lang, "—"],
+        ["specRep", "inRep", specs.rep, "Direct Studio Roster · Venice"]
+      ];
+      map.forEach(([specId, inputId, val, defDisplay]) => {
+        const cleanVal = String(val || "").trim();
+        const spEl = document.getElementById(specId);
+        const inEl = document.getElementById(inputId);
+        if (spEl) spEl.innerText = cleanVal || defDisplay;
+        if (inEl) inEl.value = cleanVal;
+      });
     }
 
     function openEditModal() { document.getElementById("editModal").style.display = "flex"; }
@@ -605,24 +685,21 @@
     
     function saveSpecs() {
       const talentName = window._compResolvedName || document.getElementById("talentName").innerText.trim();
+      const normKey = normSpecKey_(talentName);
       const specs = {
-        age: document.getElementById("inAge").value,
-        height: document.getElementById("inHeight").value,
-        eyes: document.getElementById("inEyes").value,
-        hair: document.getElementById("inHair").value,
-        lang: document.getElementById("inLang").value,
-        rep: document.getElementById("inRep").value
+        age: document.getElementById("inAge").value.trim(),
+        height: document.getElementById("inHeight").value.trim(),
+        eyes: document.getElementById("inEyes").value.trim(),
+        hair: document.getElementById("inHair").value.trim(),
+        lang: document.getElementById("inLang").value.trim(),
+        rep: document.getElementById("inRep").value.trim()
       };
-      
-      document.getElementById("specAge").innerText = specs.age;
-      document.getElementById("specHeight").innerText = specs.height;
-      document.getElementById("specEyes").innerText = specs.eyes;
-      document.getElementById("specHair").innerText = specs.hair;
-      document.getElementById("specLang").innerText = specs.lang;
-      document.getElementById("specRep").innerText = specs.rep;
-      
+
+      applySpecsToDomAndModal_(specs);
+
       try {
-        localStorage.setItem("wov_specs_" + talentName, JSON.stringify(specs));
+        if (normKey) localStorage.setItem("wov_specs_" + normKey, JSON.stringify(specs));
+        if (talentName && talentName !== normKey) localStorage.removeItem("wov_specs_" + talentName);
       } catch(e) {}
       
       closeEditModal();
@@ -746,13 +823,15 @@ async function handleHeadshotUpload(input) {
         const data = await res.json();
 
         if (data && data.ok && data.imageUrl) {
+          const safePhotoUrl = toSafeHttpsUrl_(data.imageUrl);
+          const cacheName = String(data.talentName || talentName || "").trim();
+          const cacheNormKey = normSpecKey_(cacheName);
           if (headshotImg) {
-            headshotImg.src = data.imageUrl; // Permanent Google Drive CDN URL
+            applyHeadshotSrc_(safePhotoUrl, cacheName, compressedBase64);
             headshotImg.style.opacity = "1";
           }
-          const cacheName = String(data.talentName || talentName || "").trim();
-          if (cacheName) {
-            try { localStorage.setItem("wov_cached_headshot_" + cacheName, data.imageUrl); } catch(e) {}
+          if (safePhotoUrl && cacheNormKey) {
+            try { localStorage.setItem("wov_cached_headshot_" + cacheNormKey, safePhotoUrl); } catch(e) {}
           }
           alert("✓ Headshot permanently saved to studio ledger and Google Drive!");
         } else {
@@ -778,24 +857,10 @@ async function handleHeadshotUpload(input) {
     function applySavedSpecsAndModal_(nameKey) {
       if (!nameKey) return;
       try {
-        const saved = localStorage.getItem("wov_specs_" + nameKey);
+        const nk = normSpecKey_(nameKey);
+        const saved = (nk && localStorage.getItem("wov_specs_" + nk)) || localStorage.getItem("wov_specs_" + nameKey);
         if (!saved) return;
-        const s = JSON.parse(saved);
-        const map = [
-          ["specAge", "inAge", s.age],
-          ["specHeight", "inHeight", s.height],
-          ["specEyes", "inEyes", s.eyes],
-          ["specHair", "inHair", s.hair],
-          ["specLang", "inLang", s.lang],
-          ["specRep", "inRep", s.rep]
-        ];
-        map.forEach(([specId, inputId, val]) => {
-          if (!val) return;
-          const spEl = document.getElementById(specId);
-          const inEl = document.getElementById(inputId);
-          if (spEl) spEl.innerText = val;
-          if (inEl) inEl.value = val;
-        });
+        applySpecsToDomAndModal_(JSON.parse(saved));
       } catch (e) {}
     }
 
@@ -831,6 +896,15 @@ async function handleHeadshotUpload(input) {
         if (certEl) certEl.innerText = "WOV-2026-" + certHash;
       }
 
+      if (data.sampleSpecs) {
+        const nkSample = normSpecKey_(resolvedName);
+        let hasSavedSpecs = false;
+        try {
+          hasSavedSpecs = Boolean((nkSample && localStorage.getItem("wov_specs_" + nkSample)) || (resolvedName && localStorage.getItem("wov_specs_" + resolvedName)));
+        } catch (eSp) {}
+        if (!hasSavedSpecs) applySpecsToDomAndModal_(data.sampleSpecs);
+      }
+
       if (data.candidateId) {
         window._compOwnerToken = String(data.candidateId).trim();
       }
@@ -850,17 +924,20 @@ async function handleHeadshotUpload(input) {
 
       const takes = Array.isArray(data.takes) ? data.takes : [];
       const isZeroTake = Boolean(data.status === "ready_for_recording" || data.readyForRecording || takes.length === 0);
+      const isCreatorCard = Boolean(data.isCreator || /short-form|creator|tiktok|reels|ugc|influencer/i.test(String(data.targetAmbition || "")));
 
       document.getElementById("talentArchetype").innerText =
-        data.marketArchetype || (isZeroTake ? "Awaiting Initial Screen Test (Take #1)" : "Studio Casting Profile");
+        data.marketArchetype || (isZeroTake ? "Stage 1 Take #1 Ready" : "Studio Casting Profile");
 
       const comps = data.comps || {};
+      const compsLeadLabel = isCreatorCard ? "Creator Comps:" : "Energy Comps:";
+      const laneLeadLabel = isCreatorCard ? "Brand &amp; Platform Lane:" : "Director Lane:";
       document.getElementById("compsActors").innerHTML = comps.actorComps
-        ? ("<b>Actors:</b> " + esc(comps.actorComps))
-        : "<b>Actors:</b> Pending Stage 1 screen test analysis";
+        ? (`<b>${compsLeadLabel}</b> ` + esc(comps.actorComps))
+        : `<b>${compsLeadLabel}</b> Stage 1 camera &amp; rhythm study pending`;
       document.getElementById("compsDirector").innerHTML = comps.directorFit
-        ? ("<b>Director Lane:</b> " + esc(comps.directorFit))
-        : "<b>Director Lane:</b> Women of Venice Studio Roster";
+        ? (`<b>${laneLeadLabel}</b> ` + esc(comps.directorFit))
+        : `<b>${laneLeadLabel}</b> Women of Venice Studio Roster`;
 
       const latest = takes[takes.length - 1] || {};
       const dNotes = latest.directorNotes || {};
@@ -873,15 +950,31 @@ async function handleHeadshotUpload(input) {
         } else if (data.agencyEndorsement) {
           superpowerEl.innerText = data.agencyEndorsement;
         } else if (isZeroTake) {
-          superpowerEl.innerText = "Stage 1 screen test pending — directorial superpower unlocks upon Take #1 analysis.";
+          superpowerEl.innerText = "Stage 1 session ready — Director Claudio's camera & rhythm notes unlock upon Take #1 review.";
         } else {
-          superpowerEl.innerText = "Studio-certified craft telemetry on file. Unlock full dossier for directorial notes.";
+          superpowerEl.innerText = "Studio-reviewed craft notes on file. Open the full screener for Director Claudio's notes.";
         }
       }
 
-      // Render 4-Axis Spider Radar (pending zero-state for 0-take profiles)
+      // Render 4-Axis Spider Radar (0-safe; pending zero-state for 0-take profiles)
       const r = data.latestRadar || {};
-      const hasScores = !isZeroTake && (Number(r.presenceScore) > 0 || Number(r.vocalScore) > 0 || Number(r.subtextScore) > 0 || Number(r.formatFitScore) > 0);
+      const p = safeScore(r.presenceScore);
+      const v = safeScore(r.vocalScore);
+      const s = safeScore(r.subtextScore);
+      const f = safeScore(r.formatFitScore);
+      const hasScores = !isZeroTake && (p !== null || v !== null || s !== null || f !== null);
+
+      const radarHdr = document.getElementById("radarHeaderEl");
+      if (radarHdr) {
+        radarHdr.innerText = isCreatorCard
+          ? "Camera Hook & Rhythm Notes (4-Axis)"
+          : "Camera & Rhythm Craft Notes (4-Axis)";
+      }
+
+      const l1 = isCreatorCard ? "Hook" : "Stillness";
+      const l2 = isCreatorCard ? "Pacing" : "Vocal";
+      const l3 = isCreatorCard ? "Intimacy" : "Subtext";
+      const l4 = isCreatorCard ? "Virality" : "Fit";
 
       if (!hasScores) {
         document.getElementById("radarPolygon").setAttribute("points", "150,150 150,150 150,150 150,150");
@@ -889,20 +982,15 @@ async function handleHeadshotUpload(input) {
         document.getElementById("nodeV").setAttribute("cx", 150);
         document.getElementById("nodeS").setAttribute("cy", 150);
         document.getElementById("nodeF").setAttribute("cx", 150);
-        document.getElementById("lblP").textContent = "Stillness (—)";
-        document.getElementById("lblV").textContent = "Vocal (—)";
-        document.getElementById("lblS").textContent = "Subtext (—)";
-        document.getElementById("lblF").textContent = "Fit (—)";
+        document.getElementById("lblP").textContent = `${l1} (—)`;
+        document.getElementById("lblV").textContent = `${l2} (—)`;
+        document.getElementById("lblS").textContent = `${l3} (—)`;
+        document.getElementById("lblF").textContent = `${l4} (—)`;
       } else {
-        const p = safeScore(r.presenceScore);
-        const v = safeScore(r.vocalScore);
-        const s = safeScore(r.subtextScore);
-        const f = safeScore(r.formatFitScore);
-
-        const yP = 150 - (p / 100 * 120);
-        const xV = 150 + (v / 100 * 120);
-        const yS = 150 + (s / 100 * 120);
-        const xF = 150 - (f / 100 * 120);
+        const yP = 150 - ((p !== null ? p : 50) / 100 * 120);
+        const xV = 150 + ((v !== null ? v : 50) / 100 * 120);
+        const yS = 150 + ((s !== null ? s : 50) / 100 * 120);
+        const xF = 150 - ((f !== null ? f : 50) / 100 * 120);
 
         document.getElementById("radarPolygon").setAttribute("points", `150,${yP} ${xV},150 150,${yS} ${xF},150`);
         document.getElementById("nodeP").setAttribute("cy", yP);
@@ -910,10 +998,10 @@ async function handleHeadshotUpload(input) {
         document.getElementById("nodeS").setAttribute("cy", yS);
         document.getElementById("nodeF").setAttribute("cx", xF);
 
-        document.getElementById("lblP").textContent = `Stillness (${p})`;
-        document.getElementById("lblV").textContent = `Vocal (${v})`;
-        document.getElementById("lblS").textContent = `Subtext (${s})`;
-        document.getElementById("lblF").textContent = `Fit (${f})`;
+        document.getElementById("lblP").textContent = `${l1} (${p !== null ? p : '—'})`;
+        document.getElementById("lblV").textContent = `${l2} (${v !== null ? v : '—'})`;
+        document.getElementById("lblS").textContent = `${l3} (${s !== null ? s : '—'})`;
+        document.getElementById("lblF").textContent = `${l4} (${f !== null ? f : '—'})`;
       }
     }
 
@@ -921,6 +1009,64 @@ async function handleHeadshotUpload(input) {
     // 🚀 INITIALIZATION: Resolve Performer, Fetch Ledger & Render Cloud Assets
     // Step 3 (404 Guard) & Step 4 (Cloud Headshot Display) Fully Hardened
     // =========================================================================
+function getCompDemoProfile_(demoKey) {
+      if (demoKey === "marta creator" || demoKey === "marta") {
+        return {
+          ok: true,
+          isOwner: false,
+          isCreator: true,
+          name: "Marta Creator",
+          targetAmbition: "Short-Form Narrative Creator",
+          marketArchetype: "Warm Confessional Host (Sample Z-Card)",
+          latestRadar: { presenceScore: 89, vocalScore: 85, subtextScore: 92, formatFitScore: 90 },
+          comps: {
+            actorComps: "Emma Chamberlain, Alix Earle, Drew Afualo",
+            directorFit: "DTC Brand Partnerships (Fashion / Skincare / Travel)"
+          },
+          publicSuperpower: "Magnetic direct-to-lens eye contact within 300ms and crisp mid-roll pacing discipline.",
+          sampleSpecs: {
+            age: "23 – 29",
+            height: "170 cm (5'7\")",
+            eyes: "Dark Brown",
+            hair: "Espresso Brunette",
+            lang: "Italian (Native), English (Fluent)",
+            rep: "Women of Venice · Creator Lab"
+          },
+          photoDataUri: "data:image/svg+xml," + encodeURIComponent(
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 500'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0%' stop-color='#1C2B2C'/><stop offset='100%' stop-color='#334445'/></linearGradient></defs><rect width='400' height='500' fill='url(#g)'/><circle cx='200' cy='175' r='74' fill='#E09A73' opacity='0.9'/><path d='M70,460 C70,310 330,310 330,460 Z' fill='#E09A73' opacity='0.9'/><text x='200' y='482' text-anchor='middle' font-family='Georgia,serif' font-size='14' fill='#F4ECDE' letter-spacing='2'>SAMPLE STUDIO PORTRAIT · MARTA</text></svg>"
+          ),
+          takes: [{ takeNumber: 1 }, { takeNumber: 2 }]
+        };
+      }
+
+      return {
+        ok: true,
+        isOwner: false,
+        isCreator: false,
+        name: "Elena B.",
+        targetAmbition: "Indie / Feature Cinema",
+        marketArchetype: "Grounded Dramatic Lead (Sample Z-Card)",
+        latestRadar: { presenceScore: 88, vocalScore: 84, subtextScore: 92, formatFitScore: 89 },
+        comps: {
+          actorComps: "Vicky Krieps, Paula Beer, Renate Reinsve",
+          directorFit: "A24 / European Festival Feature (Joachim Trier, Charlotte Wells, Alice Rohrwacher)"
+        },
+        publicSuperpower: "Holds silence and unforced interior subtext between lines with grounded diaphragmatic resonance.",
+        sampleSpecs: {
+          age: "24 – 32",
+          height: "174 cm (5'8.5\")",
+          eyes: "Hazel / Green",
+          hair: "Chestnut Brown",
+          lang: "Italian (Native), English (Fluent)",
+          rep: "Direct Studio Roster · Venice"
+        },
+        photoDataUri: "data:image/svg+xml," + encodeURIComponent(
+          "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 500'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0%' stop-color='#2A1E1B'/><stop offset='100%' stop-color='#1C2B2C'/></linearGradient></defs><rect width='400' height='500' fill='url(#g)'/><circle cx='200' cy='175' r='74' fill='#E8D8C3' opacity='0.92'/><path d='M70,460 C70,310 330,310 330,460 Z' fill='#E8D8C3' opacity='0.92'/><text x='200' y='482' text-anchor='middle' font-family='Georgia,serif' font-size='14' fill='#F4ECDE' letter-spacing='2'>SAMPLE STUDIO PORTRAIT · ELENA B.</text></svg>"
+        ),
+        takes: [{ takeNumber: 1 }, { takeNumber: 2 }]
+      };
+    }
+    
     window.addEventListener("DOMContentLoaded", function() {
       const urlParams = new URLSearchParams(window.location.search);
       const rawNameParam = String(urlParams.get("name") || urlParams.get("talent") || "").replace(/[\r\n\t]+/g, " ").trim();
@@ -947,6 +1093,14 @@ async function handleHeadshotUpload(input) {
       }
 
       // Only pre-fill name/title/QR from rawNameParam (never display raw UUID when loaded via ?cid= alone)
+      const demoKey = normSpecKey_(rawNameParam);
+      if (!rawCidParam && !rawSessionParam && (demoKey === "elena b" || demoKey === "elena" || demoKey === "marta creator" || demoKey === "marta")) {
+        const demoProfile = getCompDemoProfile_(demoKey);
+        renderCompCard(demoProfile);
+        applyHeadshotSrc_(demoProfile.photoDataUri, "", DEFAULT_HEADSHOT_SVG);
+        return;
+      }
+
       if (rawNameParam) {
         const nameHeader = document.getElementById("talentName");
         if (nameHeader) nameHeader.innerText = rawNameParam;
@@ -955,10 +1109,9 @@ async function handleHeadshotUpload(input) {
         setCompQrUrl_(rawNameParam);
 
         try {
-          const cachedPhoto = localStorage.getItem("wov_cached_headshot_" + rawNameParam);
-          const headshotEl = document.getElementById("headshotImg");
-          if (cachedPhoto && cachedPhoto.indexOf("http") === 0 && headshotEl) {
-            headshotEl.src = cachedPhoto;
+          const cachedPhoto = (demoKey && localStorage.getItem("wov_cached_headshot_" + demoKey)) || localStorage.getItem("wov_cached_headshot_" + rawNameParam);
+          if (cachedPhoto) {
+            applyHeadshotSrc_(cachedPhoto, rawNameParam, DEFAULT_HEADSHOT_SVG);
           }
         } catch(e) {}
       }
@@ -1001,16 +1154,17 @@ async function handleHeadshotUpload(input) {
 
             const resolvedKey = window._compResolvedName || rawNameParam;
             const cloudPhoto = data.headshot_image_url || data.photoUrl || data.photo || (data.talent && data.talent.photo);
-            const headshotEl = document.getElementById("headshotImg");
-            if (cloudPhoto && cloudPhoto.indexOf("http") === 0 && headshotEl) {
-              headshotEl.src = cloudPhoto;
-              if (resolvedKey) {
-                try { localStorage.setItem("wov_cached_headshot_" + resolvedKey, cloudPhoto); } catch(e) {}
+            const safeCloudPhoto = toSafeHttpsUrl_(cloudPhoto);
+            const resolvedNormKey = normSpecKey_(resolvedKey);
+            if (safeCloudPhoto) {
+              applyHeadshotSrc_(safeCloudPhoto, resolvedKey, DEFAULT_HEADSHOT_SVG);
+              if (resolvedNormKey) {
+                try { localStorage.setItem("wov_cached_headshot_" + resolvedNormKey, safeCloudPhoto); } catch(e) {}
               }
             } else if (resolvedKey && !rawNameParam) {
               try {
-                const cachedPhoto = localStorage.getItem("wov_cached_headshot_" + resolvedKey);
-                if (cachedPhoto && cachedPhoto.indexOf("http") === 0 && headshotEl) headshotEl.src = cachedPhoto;
+                const cachedPhoto = (resolvedNormKey && localStorage.getItem("wov_cached_headshot_" + resolvedNormKey)) || localStorage.getItem("wov_cached_headshot_" + resolvedKey);
+                if (cachedPhoto) applyHeadshotSrc_(cachedPhoto, resolvedKey, DEFAULT_HEADSHOT_SVG);
               } catch (e) {}
             }
           } else {
