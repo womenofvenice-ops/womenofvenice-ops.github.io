@@ -881,6 +881,8 @@
       </button>
     </div>
     <audio id="audioPreview" controls style="display:none; width: 100%; margin-bottom: 14px;"></audio>
+      <button type="button" id="btnClearMedia" onclick="clearAllMediaAttachments()" style="display:none; background:none; border:none; color:var(--red); font-size:0.75rem; font-weight:700; cursor:pointer; margin:0 0 12px 0; padding:0;">✕ Clear attached photo / voice note</button>
+      
 <!-- 🛡️ SECTOR / ENTITY SELECTOR PILLS & FORM PERSISTENCE -->
     <label style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: var(--gold, #f6e4b8); letter-spacing: 1px; display: block; margin-bottom: 6px;">
       Target Sector &amp; Strategic Intent
@@ -1132,8 +1134,10 @@
   let currentScreenerOwnerUrl = "";
   let currentPhone = "";
   let currentActiveChannel = "whatsapp";
-  let mediaAssetBase64 = null;
-  let mediaMimeType = "image/jpeg";
+  let photoAssetBase64 = null;
+  let photoMimeType = "image/jpeg";
+  let audioAssetBase64 = null;
+  let audioMimeType = "audio/wav";
   let mediaRecorder = null;
   let audioChunks = [];
 // ==========================================
@@ -1556,8 +1560,6 @@
 
     const reader = new FileReader();
     reader.onerror = function() {
-      mediaAssetBase64 = null;
-      mediaMimeType = "image/jpeg";
       clearPhotoAttachmentUI();
       const statusEl = document.getElementById("captureStatus");
       if (statusEl) statusEl.innerText = "Photo read failed — please retry";
@@ -1567,15 +1569,12 @@
     reader.onload = function(e) {
       const img = new Image();
       img.onerror = function() {
-        mediaAssetBase64 = null;
-        mediaMimeType = "image/jpeg";
         clearPhotoAttachmentUI();
         const statusEl = document.getElementById("captureStatus");
         if (statusEl) statusEl.innerText = "Unsupported image format";
         alert("Could not decode image. Please select a JPEG, PNG, or WebP photo.");
       };
       img.onload = function() {
-        
         // Downscale to max 1280px maintaining aspect ratio
         const maxDim = 1280;
         let w = img.width, h = img.height;
@@ -1589,13 +1588,18 @@
         const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, w, h);
 
-        // Compress to efficient JPEG (~150-250KB)
-        mediaMimeType = "image/jpeg";
-        mediaAssetBase64 = canvas.toDataURL("image/jpeg", 0.75);
-        clearAudioAttachmentUI(); // 🛡️ Disarms audio UI when photo is chosen
+        // Compress to efficient JPEG (~150-250KB) & check combined 10 MB payload ceiling
+        const nextPhotoData = canvas.toDataURL("image/jpeg", 0.75);
+        if (getApproxAssetBytes_(nextPhotoData) + getApproxAssetBytes_(audioAssetBase64) > 10 * 1024 * 1024) {
+          clearPhotoAttachmentUI();
+          alert("Combined photo + voice memo exceeds the 10 MB limit. Shorten or clear the voice note first.");
+          return;
+        }
+        photoMimeType = "image/jpeg";
+        photoAssetBase64 = nextPhotoData;
         document.getElementById("photoBtn").classList.add("active");
         document.getElementById("photoBtn").innerText = "✅ " + file.name.substring(0, 14) + "...";
-        document.getElementById("captureStatus").innerText = "Card photo compressed & ready";
+        updateCaptureStatusUI_();
       };
       img.src = e.target.result;
     };
@@ -1678,6 +1682,42 @@
     };
   }
 
+  function getApproxAssetBytes_(dataUri) {
+    if (!dataUri) return 0;
+    const str = String(dataUri);
+    const idx = str.indexOf("base64,");
+    const b64Len = idx >= 0 ? (str.length - idx - 7) : str.length;
+    return Math.max(0, Math.ceil((b64Len * 3) / 4));
+  }
+
+  function updateCaptureStatusUI_(audioKb, durationLabel) {
+    const statusEl = document.getElementById("captureStatus");
+    const clearBtn = document.getElementById("btnClearMedia");
+    const hasPhoto = Boolean(photoAssetBase64);
+    const hasAudio = Boolean(audioAssetBase64);
+    if (clearBtn) clearBtn.style.display = (hasPhoto || hasAudio) ? "inline-block" : "none";
+    if (!statusEl) return;
+
+    if (hasPhoto && hasAudio) {
+      statusEl.innerText = "📷 Photo + 🎙️ Voice memo ready" + (durationLabel ? " (" + durationLabel + "s)" : "");
+    } else if (hasPhoto) {
+      statusEl.innerText = "📷 Card photo compressed & ready";
+    } else if (hasAudio) {
+      const kb = audioKb || Math.round(getApproxAssetBytes_(audioAssetBase64) / 1024);
+      statusEl.innerText = "🎙️ Voice memo ready (" + kb + " KB" + (durationLabel ? " · " + durationLabel + "s" : "") + ")";
+    } else if (intakeMode === "APPEND" && selectedAppendName) {
+      statusEl.innerText = "Appending to " + selectedAppendName;
+    } else {
+      statusEl.innerText = "Ready";
+    }
+  }
+
+  function clearAllMediaAttachments() {
+    clearPhotoAttachmentUI();
+    clearAudioAttachmentUI();
+    updateCaptureStatusUI_();
+  }
+
   function clearAudioAttachmentUI() {
     if (audioMaxTimer) {
       clearTimeout(audioMaxTimer);
@@ -1688,6 +1728,8 @@
       activeMediaStream.getTracks().forEach(t => t.stop());
       activeMediaStream = null;
     }
+    audioAssetBase64 = null;
+    audioMimeType = "audio/wav";
     const micBtn = document.getElementById("micBtn");
     if (micBtn) {
       micBtn.disabled = false;
@@ -1706,9 +1748,12 @@
       URL.revokeObjectURL(activeAudioObjectUrl);
       activeAudioObjectUrl = null;
     }
+    updateCaptureStatusUI_();
   }
 
   function clearPhotoAttachmentUI() {
+    photoAssetBase64 = null;
+    photoMimeType = "image/jpeg";
     const fileIn = document.getElementById("fileInput");
     if (fileIn) fileIn.value = "";
     const photoBtn = document.getElementById("photoBtn");
@@ -1716,6 +1761,7 @@
       photoBtn.classList.remove("active");
       photoBtn.innerText = "📷 Snap Card / Badge";
     }
+    updateCaptureStatusUI_();
   }
 
   async function finalizeRecordedBlob_(recordedBlob, resolvedMime, durationLabel) {
@@ -1731,16 +1777,16 @@
       if (statusEl) statusEl.innerText = "Recording too short — try again";
       return;
     }
-    if (recordedBlob.size > 10 * 1024 * 1024) {
+    if (recordedBlob.size + getApproxAssetBytes_(photoAssetBase64) > 10 * 1024 * 1024) {
       isAudioBusy = false;
       clearAudioAttachmentUI();
       if (analyzeBtn) analyzeBtn.disabled = false;
       if (statusEl) statusEl.innerText = "Recording too large — keep under 10m";
-      alert("Voice memo exceeds the 10 MB limit. Please record a shorter note (under 10 minutes).");
+      alert("Attachment exceeds the 10 MB combined limit. Please record a shorter voice note.");
       return;
     }
 
-    mediaMimeType = String(resolvedMime || "audio/wav").split(";")[0].trim();
+    audioMimeType = String(resolvedMime || "audio/wav").split(";")[0].trim();
 
     if (preview) {
       if (activeAudioObjectUrl) URL.revokeObjectURL(activeAudioObjectUrl);
@@ -1751,7 +1797,7 @@
     }
 
     try {
-      mediaAssetBase64 = await new Promise(function(resolve, reject) {
+      audioAssetBase64 = await new Promise(function(resolve, reject) {
         const reader = new FileReader();
         reader.onloadend = function() { resolve(reader.result); };
         reader.onerror = function() { reject(reader.error || new Error("FileReader failed.")); };
@@ -1763,11 +1809,8 @@
         micBtn.classList.add("active");
         micBtn.innerText = "✅ Voice Memo Attached";
       }
-      if (statusEl) {
-        statusEl.innerText = "Voice memo ready (" + Math.round(recordedBlob.size / 1024) + " KB" + (durationLabel ? " · " + durationLabel + "s" : "") + ")";
-      }
+      updateCaptureStatusUI_(Math.round(recordedBlob.size / 1024), durationLabel);
     } catch (eConv) {
-      mediaAssetBase64 = null;
       clearAudioAttachmentUI();
       alert("Audio encoding error: " + eConv.message);
     } finally {
@@ -1834,10 +1877,7 @@
     micBtn.disabled = true;
 
     try {
-      // Mutual exclusion: Clear photo or prior audio before starting fresh recording
-      mediaAssetBase64 = null;
-      mediaMimeType = "image/jpeg";
-      clearPhotoAttachmentUI();
+      // Reset only prior audio; keep any snapped photo attached for simultaneous submit
       clearAudioAttachmentUI();
       micBtn.disabled = true;
 
@@ -1950,7 +1990,8 @@
       alert("Audio is still finalizing. Please wait a moment.");
       return;
     }
-    if (!notes && !mediaAssetBase64) {
+    const hasAnyMedia = Boolean(photoAssetBase64 || audioAssetBase64);
+    if (!notes && !hasAnyMedia) {
       alert("Please provide an encounter note, business card photo, or voice memo.");
       return;
     }
@@ -1966,6 +2007,20 @@
 
     const targetSector = document.getElementById("targetSector")?.value || selectedSector;
 
+    let primaryAsset = null;
+    let primaryMime = "image/jpeg";
+    const extraAssets = [];
+    if (photoAssetBase64) {
+      primaryAsset = photoAssetBase64;
+      primaryMime = photoMimeType;
+      if (audioAssetBase64) {
+        extraAssets.push({ base64Asset: audioAssetBase64, mimeType: audioMimeType });
+      }
+    } else if (audioAssetBase64) {
+      primaryAsset = audioAssetBase64;
+      primaryMime = audioMimeType;
+    }
+
     const payload = {
       action: "intakeCandidate",
       scoutId: (intakeMode === "APPEND") ? selectedAppendScoutId : "",
@@ -1973,10 +2028,11 @@
       notes: notes,
       directedSector: targetSector, // 🛡️ Steers Serper & Gemini to sector
       eventType: (intakeMode === "APPEND")
-        ? (mediaAssetBase64 ? "MULTIMODAL_APPEND" : "FIELD_OBSERVATION")
-        : (mediaAssetBase64 ? "MULTIMODAL_CAPTURE" : "INITIAL_INTAKE"),
-      base64Asset: mediaAssetBase64,
-      mimeType: mediaMimeType
+        ? (hasAnyMedia ? "MULTIMODAL_APPEND" : "FIELD_OBSERVATION")
+        : (hasAnyMedia ? "MULTIMODAL_CAPTURE" : "INITIAL_INTAKE"),
+      base64Asset: primaryAsset,
+      mimeType: primaryMime,
+      extraAssets: extraAssets
     };
 
     try {
@@ -1996,8 +2052,6 @@
           const notesEl = document.getElementById("fieldNotes");
           if (notesEl) notesEl.value = "";
           if (intakeMode === "APPEND") setIntakeMode("NEW");
-          mediaAssetBase64 = null;
-          mediaMimeType = "image/jpeg";
           if (typeof clearPhotoAttachmentUI === "function") clearPhotoAttachmentUI();
           if (typeof clearAudioAttachmentUI === "function") clearAudioAttachmentUI();
           const statusEl = document.getElementById("captureStatus");
@@ -2185,8 +2239,18 @@
         const bodyText = bodyParts.join("\n") || "Media or capture logged.";
 
         const rawMedia = String(evt?.mediaUrl || "").trim();
-        const mediaHtml = /^https?:\/\//i.test(rawMedia)
-          ? `<div style="margin-top:6px;"><a class="btn-pill" href="${safeEscape(rawMedia)}" target="_blank" rel="noopener noreferrer">📎 Open Event Media</a></div>`
+        const extraUrls = Array.isArray(evt?.extraMediaUrls)
+          ? evt.extraMediaUrls.map(u => String(u || "").trim()).filter(u => /^https?:\/\//i.test(u))
+          : [];
+        const mediaLinks = [];
+        if (/^https?:\/\//i.test(rawMedia)) {
+          mediaLinks.push(`<a class="btn-pill" href="${safeEscape(rawMedia)}" target="_blank" rel="noopener noreferrer">📎 Open Event Media</a>`);
+        }
+        extraUrls.forEach((eu, eIdx) => {
+          mediaLinks.push(`<a class="btn-pill" href="${safeEscape(eu)}" target="_blank" rel="noopener noreferrer">📎 Open Media #${eIdx + 2}</a>`);
+        });
+        const mediaHtml = mediaLinks.length
+          ? `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">${mediaLinks.join("")}</div>`
           : "";
 
         return `
@@ -2208,9 +2272,6 @@
   }
 
   // 🛡️ Reset Media Assets & UI via Hardened Helpers
-  if (typeof mediaAssetBase64 !== "undefined") mediaAssetBase64 = null;
-  if (typeof mediaMimeType !== "undefined") mediaMimeType = "image/jpeg";
-
   if (typeof clearPhotoAttachmentUI === "function") clearPhotoAttachmentUI();
   if (typeof clearAudioAttachmentUI === "function") clearAudioAttachmentUI();
 
