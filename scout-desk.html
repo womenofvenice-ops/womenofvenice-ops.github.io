@@ -2155,11 +2155,14 @@ const deepScoutId = (new URLSearchParams(window.location.search).get("scoutId") 
       primaryMime = audioMimeType;
     }
 
+    const analysisFocus = (document.getElementById("analysisFocus")?.value || "").trim();
+
     const payload = {
       action: "intakeCandidate",
       scoutId: (intakeMode === "APPEND") ? selectedAppendScoutId : "",
       targetName: (intakeMode === "APPEND") ? selectedAppendName : "",
       notes: notes,
+      analysisFocus: analysisFocus,
       directedSector: targetSector, // 🛡️ Steers Serper & Gemini to sector
       eventType: (intakeMode === "APPEND")
         ? (hasAnyMedia ? "MULTIMODAL_APPEND" : "FIELD_OBSERVATION")
@@ -2176,6 +2179,8 @@ const deepScoutId = (new URLSearchParams(window.location.search).get("scoutId") 
 
       const notesEl = document.getElementById("fieldNotes");
       if (notesEl) notesEl.value = "";
+      const focusEl = document.getElementById("analysisFocus");
+      if (focusEl) focusEl.value = "";
       if (intakeMode === "APPEND") setIntakeMode("NEW");
 
       renderCandidateProfile(res);
@@ -2185,6 +2190,8 @@ const deepScoutId = (new URLSearchParams(window.location.search).get("scoutId") 
         if (queuedOk) {
           const notesEl = document.getElementById("fieldNotes");
           if (notesEl) notesEl.value = "";
+          const focusEl = document.getElementById("analysisFocus");
+          if (focusEl) focusEl.value = "";
           if (intakeMode === "APPEND") setIntakeMode("NEW");
           if (typeof clearPhotoAttachmentUI === "function") clearPhotoAttachmentUI();
           if (typeof clearAudioAttachmentUI === "function") clearAudioAttachmentUI();
@@ -2203,7 +2210,237 @@ const deepScoutId = (new URLSearchParams(window.location.search).get("scoutId") 
   }
 
   let currentEmail = ""; // State variable for email pre-population
+window._activeChatScoutId = "";
+  window._activeChatHistory = [];
+  window._currentMentionedEntities = [];
 
+  async function openDeepLinkedScoutProfile_(scoutId) {
+    try {
+      const res = await postScoutApi({ action: "getScoutProfile", scoutId: scoutId });
+      if (!res || !res.ok) {
+        if (typeof showToast === "function") showToast("⚠️ Could not open " + scoutId + ": " + ((res && res.error) || "Not found"));
+        return;
+      }
+      switchView("intake");
+      renderCandidateProfile(res, { preservePipelineCache: true, fromPipeline: false });
+    } catch (err) {
+      if (typeof showToast === "function") showToast("⚠️ Deep-link notice: " + (err && err.message ? err.message : err));
+    }
+  }
+
+  function renderChronicleList_(chronicleArr) {
+    const chronicleBox = document.getElementById("resChronicleBox");
+    const chronicleList = document.getElementById("resChronicleList");
+    if (!chronicleBox || !chronicleList) return;
+
+    const safeEscape = (typeof escapeHtml === "function")
+      ? escapeHtml
+      : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+    if (Array.isArray(chronicleArr) && chronicleArr.length > 0) {
+      const events = chronicleArr.slice().reverse();
+      chronicleList.innerHTML = events.map(evt => {
+        const d = evt?.timestamp ? new Date(evt.timestamp) : null;
+        const dateLabel = (d && !isNaN(d.getTime())) ? d.toLocaleString() : String(evt?.timestamp || "");
+        const typeLabel = String(evt?.eventType || "EVENT").replace(/_/g, " ");
+
+        const bodyParts = [];
+        if (evt?.inputNotes) bodyParts.push("Notes: " + evt.inputNotes);
+        if (evt?.extractedContent) bodyParts.push("Captured Media/Audio: " + evt.extractedContent);
+        const bodyText = bodyParts.join("\n") || "Media or capture logged.";
+
+        const rawTx = String(evt?.transcriptUrl || "").trim();
+        const rawMedia = String(evt?.mediaUrl || "").trim();
+        const extraUrls = Array.isArray(evt?.extraMediaUrls)
+          ? evt.extraMediaUrls.map(u => String(u || "").trim()).filter(u => /^https?:\/\//i.test(u))
+          : [];
+        const mediaLinks = [];
+        if (/^https?:\/\//i.test(rawTx)) {
+          mediaLinks.push(`<a class="btn-pill push" href="${safeEscape(rawTx)}" target="_blank" rel="noopener noreferrer">📄 Transcript (.txt)</a>`);
+        }
+        if (/^https?:\/\//i.test(rawMedia)) {
+          mediaLinks.push(`<a class="btn-pill" href="${safeEscape(rawMedia)}" target="_blank" rel="noopener noreferrer">📎 Open Event Media</a>`);
+        }
+        extraUrls.forEach((eu, eIdx) => {
+          mediaLinks.push(`<a class="btn-pill" href="${safeEscape(eu)}" target="_blank" rel="noopener noreferrer">📎 Open Media #${eIdx + 2}</a>`);
+        });
+        const mediaHtml = mediaLinks.length
+          ? `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">${mediaLinks.join("")}</div>`
+          : "";
+
+        return `
+          <div class="chronicle-item">
+            <div class="chronicle-meta">
+              <span>${safeEscape(typeLabel)}</span>
+              <span style="color: var(--text-muted); font-weight: 400;">${safeEscape(dateLabel)}</span>
+            </div>
+            <div class="chronicle-text">${safeEscape(bodyText)}</div>
+            ${mediaHtml}
+          </div>
+        `;
+      }).join("");
+      chronicleBox.style.display = "block";
+    } else {
+      chronicleList.innerHTML = "";
+      chronicleBox.style.display = "none";
+    }
+  }
+
+  function normEntityCompare_(v) {
+    return String(v || "").replace(/[.\-_]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  }
+
+  function toggleCommitmentDone(commitKey, checkboxEl) {
+    if (!commitKey) return;
+    const isChecked = Boolean(checkboxEl && checkboxEl.checked);
+    try {
+      if (isChecked) localStorage.setItem("wov_commit_" + commitKey, "1");
+      else localStorage.removeItem("wov_commit_" + commitKey);
+    } catch (eSt) {}
+    const rowEl = checkboxEl ? checkboxEl.closest(".commit-item") : null;
+    if (rowEl) rowEl.classList.toggle("done", isChecked);
+  }
+
+  function spawnLeadFromEntity(entityName, entityContext) {
+    const cleanName = String(entityName || "").trim();
+    if (!cleanName) return;
+    if (typeof switchView === "function") switchView("intake");
+    if (typeof setIntakeMode === "function") setIntakeMode("NEW");
+    if (typeof clearAllMediaAttachments === "function") clearAllMediaAttachments();
+    const notesEl = document.getElementById("fieldNotes");
+    if (notesEl) {
+      const ctx = String(entityContext || "").trim();
+      notesEl.value = ctx ? `${cleanName} — ${ctx}` : cleanName;
+      notesEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      notesEl.focus();
+    }
+    if (typeof showToast === "function") showToast(`➕ Pre-filled intake for ${cleanName}.`);
+  }
+
+  function refreshMentionedEntitiesLinks_() {
+    const box = document.getElementById("resEntitiesBox");
+    const listEl = document.getElementById("resEntitiesList");
+    if (!box || !listEl) return;
+
+    const entities = Array.isArray(window._currentMentionedEntities) ? window._currentMentionedEntities : [];
+    if (entities.length === 0) {
+      listEl.innerHTML = "";
+      box.style.display = "none";
+      return;
+    }
+
+    const safeEscape = (typeof escapeHtml === "function")
+      ? escapeHtml
+      : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+    const loadedList = (typeof cachedCandidates !== "undefined" && Array.isArray(cachedCandidates)) ? cachedCandidates : [];
+    const curSid = window.currentScoutId || "";
+
+    listEl.innerHTML = entities.map(ent => {
+      const nameStr = String((ent && ent.name) || "").trim();
+      if (!nameStr) return "";
+      const ctxStr = String((ent && ent.context) || "").trim();
+      const typeStr = String((ent && ent.type) || "").trim();
+      const normName = normEntityCompare_(nameStr);
+      const matchedCand = normName
+        ? loadedList.find(c => c && c.scoutId !== curSid && normEntityCompare_(c.fullName) === normName)
+        : null;
+
+      if (matchedCand) {
+        return `<button type="button" class="entity-chip linked" data-scout-id="${safeEscape(matchedCand.scoutId)}" onclick="openProfileFromPipeline(this.dataset.scoutId)" title="${safeEscape(ctxStr || matchedCand.fullName)}">📂 ${safeEscape(nameStr)} (${safeEscape(matchedCand.scoutId)})</button>`;
+      }
+      return `<button type="button" class="entity-chip" data-name="${safeEscape(nameStr)}" data-context="${safeEscape(ctxStr)}" onclick="spawnLeadFromEntity(this.dataset.name, this.dataset.context)" title="${safeEscape(ctxStr || typeStr)}">➕ ${safeEscape(nameStr)}${typeStr ? " · " + safeEscape(typeStr) : ""}</button>`;
+    }).filter(Boolean).join("");
+
+    box.style.display = listEl.innerHTML ? "block" : "none";
+  }
+
+  function renderPhase4Insights_(data) {
+    const recBox = document.getElementById("resRecommendedMoveBox");
+    const recContent = document.getElementById("resRecommendedMoveContent");
+    const commBox = document.getElementById("resCommitmentsBox");
+    const commList = document.getElementById("resCommitmentsList");
+    const entBox = document.getElementById("resEntitiesBox");
+
+    if (recBox) recBox.style.display = "none";
+    if (commBox) commBox.style.display = "none";
+    if (entBox) entBox.style.display = "none";
+    window._currentMentionedEntities = [];
+
+    const chronicle = Array.isArray(data && data.chronicle) ? data.chronicle : [];
+    if (!chronicle.length) return;
+
+    const safeEscape = (typeof escapeHtml === "function")
+      ? escapeHtml
+      : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+    let latestRec = null;
+    let latestSerpConf = "";
+    const allCommitments = [];
+    const seenEnts = {};
+    const collectedEnts = [];
+
+    chronicle.forEach(ev => {
+      if (!ev || typeof ev !== "object") return;
+      if (ev.recommendedAction && typeof ev.recommendedAction === "object" && ev.recommendedAction.best_choice) {
+        latestRec = ev.recommendedAction;
+        latestSerpConf = String(ev.serpMatchConfidence || "").trim();
+      }
+      if (Array.isArray(ev.commitments)) {
+        ev.commitments.forEach((cm, cIdx) => {
+          if (cm && cm.action) {
+            allCommitments.push({
+              key: `${data.scoutId || "SCT"}_${ev.eventId || "EVT"}_${cIdx}`,
+              owner: String(cm.owner || "Team").trim(),
+              action: String(cm.action).trim(),
+              due: String(cm.due_hint || "").trim()
+            });
+          }
+        });
+      }
+      if (Array.isArray(ev.mentionedEntities)) {
+        ev.mentionedEntities.forEach(en => {
+          const nm = String((en && en.name) || "").trim();
+          const nk = normEntityCompare_(nm);
+          if (nm && nk && !seenEnts[nk]) {
+            seenEnts[nk] = true;
+            collectedEnts.push(en);
+          }
+        });
+      }
+    });
+
+    if (recBox && recContent && latestRec) {
+      const alts = Array.isArray(latestRec.alternatives) ? latestRec.alternatives.filter(Boolean) : [];
+      recContent.innerHTML =
+        `<div><strong>${safeEscape(latestRec.best_choice)}</strong>` +
+        (latestRec.best_channel ? ` <span class="vector-tag" style="margin-left:6px;">${safeEscape(latestRec.best_channel)}</span>` : "") +
+        (latestRec.confidence != null ? ` <span style="font-size:0.75rem;color:var(--text-muted);">(${safeEscape(latestRec.confidence)}% conf.)</span>` : "") +
+        (latestSerpConf ? ` <span style="font-size:0.75rem;color:var(--text-muted);">· Web: ${safeEscape(latestSerpConf)}</span>` : "") +
+        `</div>` +
+        (latestRec.optimal_timing ? `<div style="font-size:0.78rem;color:var(--gold);margin-top:4px;">⏱️ Timing: ${safeEscape(latestRec.optimal_timing)}</div>` : "") +
+        (latestRec.rationale ? `<div style="font-size:0.82rem;color:#cbd5e1;margin-top:4px;">${safeEscape(latestRec.rationale)}</div>` : "") +
+        (alts.length ? `<div style="font-size:0.76rem;color:var(--text-muted);margin-top:6px;">Alternatives: ${alts.map(a => safeEscape(a)).join(" · ")}</div>` : "");
+      recBox.style.display = "block";
+    }
+
+    if (commBox && commList && allCommitments.length > 0) {
+      commList.innerHTML = allCommitments.map(cm => {
+        let isDone = false;
+        try { isDone = localStorage.getItem("wov_commit_" + cm.key) === "1"; } catch (eC) {}
+        return `
+          <label class="commit-item${isDone ? " done" : ""}">
+            <input type="checkbox" data-ckey="${safeEscape(cm.key)}" ${isDone ? "checked" : ""} onchange="toggleCommitmentDone(this.dataset.ckey, this)">
+            <span><b>${safeEscape(cm.owner)}:</b> ${safeEscape(cm.action)}${cm.due ? ` <em style="color:var(--gold);">(${safeEscape(cm.due)})</em>` : ""}</span>
+          </label>
+        `;
+      }).join("");
+      commBox.style.display = "block";
+    }
+
+    window._currentMentionedEntities = collectedEnts;
+    refreshMentionedEntitiesLinks_();
+  }
   // =========================================================================
   // 🎯 CANDIDATE PROFILE RENDERER (Hardened Production · Crash-Safe)
   // Scope-Synchronized · Null-Shielded · Audio Teardown · Safe Array Mutate
@@ -2213,6 +2450,14 @@ const deepScoutId = (new URLSearchParams(window.location.search).get("scoutId") 
 
   // 🛡️ Synchronize Global & Lexical Scopes
   window.currentScoutId = data.scoutId || "";
+  if (data.scoutId && data.scoutId !== window._activeChatScoutId) {
+    window._activeChatHistory = [];
+    const chatMsgEl = document.getElementById("chatMessages");
+    if (chatMsgEl) chatMsgEl.innerHTML = "";
+    const chatFollowEl = document.getElementById("chatFollowUps");
+    if (chatFollowEl) chatFollowEl.innerHTML = "";
+  }
+  window._activeChatScoutId = data.scoutId || "";
   if (typeof currentScoutId !== "undefined") currentScoutId = window.currentScoutId;
   if (typeof currentGatewayUrl !== "undefined") currentGatewayUrl = data.gatewayUrl || "";
     if (typeof currentScreenerOwnerUrl !== "undefined") currentScreenerOwnerUrl = String(data.screenerOwnerUrl || "").trim();
@@ -2357,53 +2602,8 @@ const deepScoutId = (new URLSearchParams(window.location.search).get("scoutId") 
   }
 
   // 5. Render Cumulative Interaction Chronicle (Newest First)
-  const chronicleBox = document.getElementById("resChronicleBox");
-  const chronicleList = document.getElementById("resChronicleList");
-  if (chronicleBox && chronicleList) {
-    if (Array.isArray(data.chronicle) && data.chronicle.length > 0) {
-      const events = data.chronicle.slice().reverse();
-      chronicleList.innerHTML = events.map(evt => {
-        const d = evt?.timestamp ? new Date(evt.timestamp) : null;
-        const dateLabel = (d && !isNaN(d.getTime())) ? d.toLocaleString() : String(evt?.timestamp || "");
-        const typeLabel = String(evt?.eventType || "EVENT").replace(/_/g, " ");
-
-        const bodyParts = [];
-        if (evt?.inputNotes) bodyParts.push("Notes: " + evt.inputNotes);
-        if (evt?.extractedContent) bodyParts.push("Captured Media/Audio: " + evt.extractedContent);
-        const bodyText = bodyParts.join("\n") || "Media or capture logged.";
-
-        const rawMedia = String(evt?.mediaUrl || "").trim();
-        const extraUrls = Array.isArray(evt?.extraMediaUrls)
-          ? evt.extraMediaUrls.map(u => String(u || "").trim()).filter(u => /^https?:\/\//i.test(u))
-          : [];
-        const mediaLinks = [];
-        if (/^https?:\/\//i.test(rawMedia)) {
-          mediaLinks.push(`<a class="btn-pill" href="${safeEscape(rawMedia)}" target="_blank" rel="noopener noreferrer">📎 Open Event Media</a>`);
-        }
-        extraUrls.forEach((eu, eIdx) => {
-          mediaLinks.push(`<a class="btn-pill" href="${safeEscape(eu)}" target="_blank" rel="noopener noreferrer">📎 Open Media #${eIdx + 2}</a>`);
-        });
-        const mediaHtml = mediaLinks.length
-          ? `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">${mediaLinks.join("")}</div>`
-          : "";
-
-        return `
-          <div class="chronicle-item">
-            <div class="chronicle-meta">
-              <span>${safeEscape(typeLabel)}</span>
-              <span style="color: var(--text-muted); font-weight: 400;">${safeEscape(dateLabel)}</span>
-            </div>
-            <div class="chronicle-text">${safeEscape(bodyText)}</div>
-            ${mediaHtml}
-          </div>
-        `;
-      }).join("");
-      chronicleBox.style.display = "block";
-    } else {
-      chronicleList.innerHTML = "";
-      chronicleBox.style.display = "none";
-    }
-  }
+  renderChronicleList_(data.chronicle || []);
+  renderPhase4Insights_(data);
 
   // 🛡️ Reset Media Assets & UI via Hardened Helpers
   if (typeof clearPhotoAttachmentUI === "function") clearPhotoAttachmentUI();
@@ -2742,6 +2942,9 @@ const deepScoutId = (new URLSearchParams(window.location.search).get("scoutId") 
       pipelineHasMore = Boolean(res.hasMore);
 
       applyPipelineFilters();
+      if (typeof refreshMentionedEntitiesLinks_ === "function") {
+        refreshMentionedEntitiesLinks_();
+      }
     } catch (err) {
       if (!appendMode && container) {
           container.innerHTML = `<div style="text-align: center; padding: 20px; color: var(--red);">Error loading feed: ${escapeHtml(err.message || err)}</div>`;
