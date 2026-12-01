@@ -936,7 +936,18 @@
 
   <!-- VIEW A: INTAKE & SINGLE DOSSIER -->
   <div id="intakeView">
-
+<!-- 🎙️ ARMED WEARABLE / i8 BANNER (Hidden when disarmed) -->
+    <div id="armedI8Banner" class="armed-i8-bar" style="display: none;">
+      <div>
+        <strong style="color: var(--green);">🎙️ i8 Armed for: <span id="armedI8Name"></span></strong>
+        <code id="armedI8Id" style="font-size: 0.72rem; opacity: 0.85; margin-left: 4px;"></code>
+        <div id="armedI8Meta" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;"></div>
+      </div>
+      <div class="offline-queue-actions">
+        <button type="button" class="btn-pill push" id="btnOpenArmedProfile" onclick="openArmedI8Profile()">📂 Open Profile</button>
+        <button type="button" class="btn-pill danger" id="btnDisarmI8" onclick="disarmI8Session()">✕ Disarm</button>
+      </div>
+    </div>
     <!-- 📡 OFFLINE CAPTURE QUEUE BANNER (Hidden when empty) -->
     <div id="offlineQueueBanner" class="offline-queue-banner" style="display: none;">
       <div>
@@ -970,7 +981,8 @@
       </div>
       <div id="selectedProfileBadge" class="selected-profile-badge" style="display: none; gap: 8px; flex-wrap: wrap;">
         <span>⚠️ Appending to: <strong id="selectedProfileName"></strong> <code id="selectedProfileId" style="opacity: 0.8; font-size: 0.72rem;"></code></span>
-        <span style="display: inline-flex; gap: 10px; align-items: center;">
+        <span style="display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+          <button type="button" onclick="openArmI8Modal(selectedAppendScoutId, selectedAppendName)" class="btn-clear-target" style="color: var(--green, #2ecc71);">🎙️ Arm i8</button>
           <button type="button" onclick="setIntakeMode('NEW')" class="btn-clear-target" style="color: var(--gold, #f6e4b8);">✨ New Contact</button>
           <button type="button" onclick="clearSelectedProfile()" class="btn-clear-target">✕ Change</button>
         </span>
@@ -1024,6 +1036,7 @@
       <div class="card-title">2. Candidate Intelligence Dossier</div>
       <div class="workspace-actions">
         <button type="button" class="btn-pill" id="btnBackToPipeline" style="display: none;" onclick="switchView('pipeline')">← Back to Pipeline</button>
+        <button type="button" class="btn-pill push" id="btnArmWorkspaceI8" onclick="openArmI8Modal()">🎙️ Arm i8</button>
         <button type="button" class="btn-pill push" id="btnAppendCurrent" onclick="appendToCurrentWorkspaceProfile()">📎 Append New Media</button>
         <button type="button" class="btn-pill" id="btnEditContact" onclick="toggleContactEditPanel()">✏️ Edit Contact &amp; Stage</button>
         <button type="button" class="btn-pill push" id="btnPromoteWorkspace" onclick="promoteCurrentWorkspaceCandidate()">⚡ Push to Audition Desk</button>
@@ -1122,7 +1135,32 @@
       <div class="probes-title">📜 Living Interaction Chronicle</div>
       <div class="chronicle-list" id="resChronicleList"></div>
     </div>
+<!-- 💬 Due Diligence Chat Drawer (askScoutDossier + pinScoutNote — Non-Mutating Until Pinned) -->
+    <div class="chat-box" id="resChatBox">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+        <div class="probes-title" style="margin-bottom: 0;">💬 Continue Due Diligence (Chat &amp; Transcripts)</div>
+        <select id="chatAgentMode" aria-label="Chat Agent Mode" style="background: var(--bg-base); border: 1px solid var(--border); color: var(--text-main); border-radius: 6px; padding: 5px 8px; font-size: 0.76rem; outline: none;">
+          <option value="STRATEGIST">🧭 Strategist</option>
+          <option value="VERIFIER">🔍 Fact Verifier</option>
+          <option value="OUTREACH_COACH">✉️ Outreach Coach</option>
+          <option value="DIRECTOR">🎬 Director Lens</option>
+        </select>
+      </div>
 
+      <div class="chat-messages" id="chatMessages"></div>
+      <div id="chatFollowUps" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;"></div>
+
+      <label style="display: inline-flex; align-items: center; gap: 8px; text-transform: none; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; cursor: pointer;">
+        <input type="checkbox" id="chatRunWebCheck" onchange="toggleChatWebQueryInput()" style="width: auto; margin: 0; accent-color: var(--gold);">
+        <span>🔍 Also run live web check (text-only)</span>
+      </label>
+      <input type="text" id="chatWebQuery" placeholder="Optional custom web query (leave blank to auto-build from question)..." autocomplete="off" style="display: none; margin-bottom: 10px; font-size: 0.84rem; padding: 9px 11px;">
+
+      <textarea id="chatQuestionInput" rows="2" placeholder="Ask about facts, promises, inconsistencies, or draft variations (answers stay out of Chronicle unless pinned)..." onkeydown="if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); sendScoutChatMessage(); }" style="margin-bottom: 8px; font-size: 0.86rem;"></textarea>
+      <button type="button" class="btn-action highlight" id="btnSendChat" onclick="sendScoutChatMessage()" style="width: 100%;">
+        💬 Ask Gemini (Read-Only Chat)
+      </button>
+    </div>
     <!-- ⚡ Interactive Calibration Chatbox (Human-in-the-Loop Re-scoring) -->
     <div class="calibration-box" id="resCalibrationBox">
       <label style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: var(--gold, #f6e4b8); letter-spacing: 1px; display: block; margin-bottom: 6px;">
