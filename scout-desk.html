@@ -805,6 +805,115 @@
       gap: 8px;
       flex-wrap: wrap;
     }
+
+/* Phase 4B: Armed i8 Banner, Workspace Insights & Due Diligence Chat */
+    .armed-i8-bar {
+      background: rgba(46, 204, 113, 0.1);
+      border: 1px solid rgba(46, 204, 113, 0.45);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .insight-card {
+      background: #12171e;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-left: 3.5px solid var(--gold, #c5a059);
+      border-radius: 0 8px 8px 0;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+    }
+    .insight-card.rec-move {
+      border-left-color: #2ecc71;
+      background: rgba(46, 204, 113, 0.05);
+    }
+    .commit-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 7px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 0.84rem;
+      color: #cbd5e1;
+    }
+    .commit-item:last-child { border-bottom: none; }
+    .commit-item input[type="checkbox"] {
+      width: 17px;
+      height: 17px;
+      margin-top: 2px;
+      accent-color: var(--gold, #c5a059);
+      cursor: pointer;
+    }
+    .commit-item.done span {
+      text-decoration: line-through;
+      opacity: 0.6;
+    }
+    .entity-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .entity-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .entity-chip:hover { border-color: var(--gold); color: var(--gold); }
+    .entity-chip.linked { border-color: rgba(46, 204, 113, 0.5); color: #2ecc71; }
+    .chat-box {
+      background: #10151c;
+      border: 1px solid rgba(197, 160, 89, 0.35);
+      border-radius: 10px;
+      padding: 16px;
+      margin: 18px 0;
+    }
+    .chat-messages {
+      max-height: 280px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .chat-bubble {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+    .chat-bubble.user {
+      background: rgba(197, 160, 89, 0.14);
+      border: 1px solid rgba(197, 160, 89, 0.3);
+      align-self: flex-end;
+      max-width: 90%;
+    }
+    .chat-bubble.assistant {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+    }
+    .chat-chip {
+      background: rgba(197, 160, 89, 0.12);
+      border: 1px solid rgba(197, 160, 89, 0.35);
+      color: var(--gold);
+      padding: 4px 10px;
+      border-radius: 99px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
     
   </style>
 </head>
@@ -901,7 +1010,8 @@
 
     <label for="fieldNotes">Directorial Notes / Social Profiles</label>
   <textarea id="fieldNotes" rows="3" placeholder="Encounter context, physical observations, background, or social handles (@...)..."></textarea>
-      
+   <label for="analysisFocus">🎯 Analysis Focus / Ask Gemini (Optional)</label>
+    <input type="text" id="analysisFocus" placeholder="e.g. Check theatre credits, agent status, or Rome availability..." autocomplete="off">   
     <button class="btn-primary" id="btnAnalyze" onclick="executeIntake()">
       ⚡ Initiate Directorial Due Diligence
     </button>
