@@ -1093,7 +1093,24 @@
     <div class="dossier-box" id="resDossier" style="background: var(--bg-surface-elevated, #161c24); border: 1px solid var(--border, rgba(255,255,255,0.12)); border-radius: 8px; padding: 14px; font-size: 0.88rem; line-height: 1.6; color: #cbd5e1; white-space: pre-wrap;">
       Loading verified research...
     </div>
+<!-- 🧭 AI Recommended Best Move & Confidence -->
+    <div class="insight-card rec-move" id="resRecommendedMoveBox" style="display: none;">
+      <div class="probes-title" style="color: #2ecc71;">🧭 Recommended Next Move</div>
+      <div id="resRecommendedMoveContent" style="font-size: 0.86rem; color: #e2e8f0; line-height: 1.55;"></div>
+    </div>
 
+    <!-- 📋 Open Commitments Checklist -->
+    <div class="insight-card" id="resCommitmentsBox" style="display: none;">
+      <div class="probes-title">📋 Open Commitments</div>
+      <div id="resCommitmentsList"></div>
+    </div>
+
+    <!-- 🔗 Mentioned People & Entities -->
+    <div class="insight-card" id="resEntitiesBox" style="display: none;">
+      <div class="probes-title">🔗 Mentioned People &amp; Venues</div>
+      <div class="entity-chips" id="resEntitiesList"></div>
+    </div>
+    
     <!-- 🧠 Active Directorial Probes (AI Questions for Claudio) -->
     <div class="probes-card" id="resProbesBox" style="display: none;">
       <div class="probes-title">🎯 Active Directorial Probes (Micro-Experiments)</div>
@@ -1597,7 +1614,10 @@
       openSettings(check.error);
       return;
     }
-
+const deepScoutId = (new URLSearchParams(window.location.search).get("scoutId") || "").trim().toUpperCase();
+    if (/^SCT_[A-Z0-9]{4,20}$/.test(deepScoutId) && typeof openDeepLinkedScoutProfile_ === "function") {
+      openDeepLinkedScoutProfile_(deepScoutId);
+    }
     setTimeout(() => { fetchPipeline(true); }, 500);
   });
 
@@ -1647,6 +1667,10 @@
     closeSettings();
     showToast("Configuration saved & verified.");
     if (typeof fetchPipeline === "function") fetchPipeline(true);
+    const pendingDeepId = (new URLSearchParams(window.location.search).get("scoutId") || "").trim().toUpperCase();
+    if (/^SCT_[A-Z0-9]{4,20}$/.test(pendingDeepId) && !window.currentScoutId && typeof openDeepLinkedScoutProfile_ === "function") {
+      openDeepLinkedScoutProfile_(pendingDeepId);
+    }
   }
   
   function showToast(msg) {
