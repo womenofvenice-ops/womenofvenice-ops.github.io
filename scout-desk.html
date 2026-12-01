@@ -1289,7 +1289,28 @@
     </div>
   </div>
 </div>
-  
+  <!-- 🎙️ ARM WEARABLE / i8 MODAL -->
+<div id="armI8Modal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.85); z-index: 1000; align-items: center; justify-content: center; padding: 16px;" onclick="if (event.target === this) closeArmI8Modal()">
+  <div class="modal-card">
+    <div class="card-title">
+      <span>🎙️ Arm i8 / Wearable Recording</span>
+      <button type="button" onclick="closeArmI8Modal()" style="background:none;border:none;color:var(--text-muted);font-size:18px;cursor:pointer;">✕</button>
+    </div>
+    <div style="font-size: 0.85rem; margin-bottom: 12px; color: var(--text-muted);">
+      Target Contact: <strong id="armTargetName" style="color: var(--gold);"></strong> <code id="armTargetId" style="font-size: 0.75rem;"></code>
+    </div>
+    <label for="armFocusInput">🎯 What Should Gemini Watch For? (Optional)</label>
+    <textarea id="armFocusInput" rows="2" placeholder="e.g. Check theatre credits, agent status, and Rome availability..." style="margin-bottom: 12px;"></textarea>
+    <label style="display: flex; align-items: center; gap: 8px; text-transform: none; font-size: 0.82rem; color: var(--text-main); margin-bottom: 16px; cursor: pointer;">
+      <input type="checkbox" id="armKeepArmedCheck" style="width: auto; margin: 0; accent-color: var(--green);">
+      <span>Keep Armed (4h) for multi-part marathon meetings (unchecked = auto-disarm after 1st file)</span>
+    </label>
+    <div style="display: flex; gap: 10px; justify-content: flex-end;">
+      <button type="button" class="btn-action" onclick="closeArmI8Modal()">Cancel</button>
+      <button type="button" class="btn-action highlight" id="btnConfirmArmI8" onclick="confirmArmI8Session()">🎙️ Arm i8 Now</button>
+    </div>
+  </div>
+</div>
 <div id="toast">Message copied to clipboard!</div>
 
 <script>
@@ -1656,6 +1677,9 @@ const deepScoutId = (new URLSearchParams(window.location.search).get("scoutId") 
     if (/^SCT_[A-Z0-9]{4,20}$/.test(deepScoutId) && typeof openDeepLinkedScoutProfile_ === "function") {
       openDeepLinkedScoutProfile_(deepScoutId);
     }
+if (typeof refreshArmedI8Banner === "function") {
+      refreshArmedI8Banner();
+    }
     setTimeout(() => { fetchPipeline(true); }, 500);
   });
 
@@ -1709,6 +1733,9 @@ const deepScoutId = (new URLSearchParams(window.location.search).get("scoutId") 
     if (/^SCT_[A-Z0-9]{4,20}$/.test(pendingDeepId) && !window.currentScoutId && typeof openDeepLinkedScoutProfile_ === "function") {
       openDeepLinkedScoutProfile_(pendingDeepId);
     }
+   if (typeof refreshArmedI8Banner === "function") {
+      refreshArmedI8Banner();
+    } 
   }
   
   function showToast(msg) {
@@ -3891,7 +3918,299 @@ async function executeProfileMerge() {
     btn.innerText = "🔗 Confirm Merge";
   }
 }
-  
+// ==========================================
+// 🎙️ PHASE 4B: ARM WEARABLE / i8 CONTROLLER
+// ==========================================
+window._armTargetScoutId = "";
+window._armedSessionScoutId = "";
+
+function renderArmedI8Banner_(session) {
+  const banner = document.getElementById("armedI8Banner");
+  if (!banner) return;
+
+  if (!session || !session.scoutId || (session.expiresAt && Number(session.expiresAt) <= Date.now())) {
+    window._armedSessionScoutId = "";
+    banner.style.display = "none";
+    return;
+  }
+
+  window._armedSessionScoutId = session.scoutId;
+  const nameEl = document.getElementById("armedI8Name");
+  const idEl = document.getElementById("armedI8Id");
+  const metaEl = document.getElementById("armedI8Meta");
+  if (nameEl) nameEl.innerText = session.name || "Contact";
+  if (idEl) idEl.innerText = `[${session.scoutId}]`;
+
+  if (metaEl) {
+    const parts = [];
+    parts.push(session.autoDisarm === false ? "Keep Armed (4h multi-part)" : "Auto-disarms after 1st recording");
+    if (session.expiresAt) {
+      const expStr = new Date(Number(session.expiresAt)).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      parts.push("Expires " + expStr);
+    }
+    if (session.focusPrompt) parts.push("Focus: " + session.focusPrompt);
+    metaEl.innerText = parts.join(" · ");
+  }
+
+  banner.style.display = "flex";
+}
+
+async function refreshArmedI8Banner() {
+  const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
+  if (!webAppUrl) return;
+  try {
+    const res = await postScoutApi({ action: "getArmedScoutSession" });
+    if (res && res.ok) {
+      renderArmedI8Banner_(res.armed ? res.session : null);
+    }
+  } catch (e) {}
+}
+
+function openArmI8Modal(explicitId, explicitName) {
+  const targetId = String(explicitId || window.currentScoutId || (typeof currentScoutId !== "undefined" ? currentScoutId : "") || "").trim();
+  if (!targetId || targetId.indexOf("SCT_") !== 0) {
+    alert("Open or select a candidate profile first.");
+    return;
+  }
+  const targetName = String(explicitName || document.getElementById("resName")?.innerText || "Contact").trim();
+  window._armTargetScoutId = targetId;
+
+  const nameEl = document.getElementById("armTargetName");
+  const idEl = document.getElementById("armTargetId");
+  const focusEl = document.getElementById("armFocusInput");
+  const keepCheck = document.getElementById("armKeepArmedCheck");
+  const btn = document.getElementById("btnConfirmArmI8");
+
+  if (nameEl) nameEl.innerText = targetName;
+  if (idEl) idEl.innerText = `[${targetId}]`;
+  if (focusEl) focusEl.value = (document.getElementById("analysisFocus")?.value || "").trim();
+  if (keepCheck) keepCheck.checked = false;
+  if (btn) { btn.disabled = false; btn.innerText = "🎙️ Arm i8 Now"; }
+
+  const modal = document.getElementById("armI8Modal");
+  if (modal) modal.style.display = "flex";
+}
+
+function closeArmI8Modal() {
+  const modal = document.getElementById("armI8Modal");
+  if (modal) modal.style.display = "none";
+  window._armTargetScoutId = "";
+}
+
+async function confirmArmI8Session() {
+  const btn = document.getElementById("btnConfirmArmI8");
+  if (!btn || btn.disabled) return;
+  const scoutId = String(window._armTargetScoutId || "").trim();
+  if (!scoutId || scoutId.indexOf("SCT_") !== 0) {
+    alert("Missing valid candidate Scout ID.");
+    return;
+  }
+
+  const focusPrompt = (document.getElementById("armFocusInput")?.value || "").trim();
+  const keepArmed = Boolean(document.getElementById("armKeepArmedCheck")?.checked);
+
+  btn.disabled = true;
+  btn.innerText = "⏳ Arming...";
+  try {
+    const res = await postScoutApi({
+      action: "armScoutSession",
+      scoutId: scoutId,
+      focusPrompt: focusPrompt,
+      autoDisarm: !keepArmed
+    });
+    if (!res || !res.ok) throw new Error((res && res.error) || "Failed to arm i8 session.");
+    renderArmedI8Banner_(res.session);
+    closeArmI8Modal();
+    if (typeof showToast === "function") {
+      showToast(`🎙️ i8 armed for ${res.session?.name || scoutId}!`);
+    }
+  } catch (err) {
+    alert("⚠️ Arm notice: " + (err && err.message ? err.message : err));
+  } finally {
+    btn.disabled = false;
+    btn.innerText = "🎙️ Arm i8 Now";
+  }
+}
+
+async function disarmI8Session() {
+  const btn = document.getElementById("btnDisarmI8");
+  if (btn && btn.disabled) return;
+  if (btn) { btn.disabled = true; btn.innerText = "Disarming..."; }
+  try {
+    const res = await postScoutApi({ action: "armScoutSession", disarm: true });
+    if (!res || !res.ok) throw new Error((res && res.error) || "Failed to disarm i8.");
+    renderArmedI8Banner_(null);
+    if (typeof showToast === "function") showToast("i8 disarmed.");
+  } catch (err) {
+    alert("⚠️ Disarm notice: " + (err && err.message ? err.message : err));
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerText = "✕ Disarm"; }
+  }
+}
+
+function openArmedI8Profile() {
+  if (!window._armedSessionScoutId) return;
+  if (typeof openDeepLinkedScoutProfile_ === "function") {
+    openDeepLinkedScoutProfile_(window._armedSessionScoutId);
+  }
+}
+
+// ==========================================
+// 💬 PHASE 4B: DUE DILIGENCE CHAT & PIN CONTROLLER
+// ==========================================
+function toggleChatWebQueryInput() {
+  const cb = document.getElementById("chatRunWebCheck");
+  const qEl = document.getElementById("chatWebQuery");
+  if (!qEl) return;
+  qEl.style.display = (cb && cb.checked) ? "block" : "none";
+}
+
+function appendChatBubble_(role, htmlContent) {
+  const box = document.getElementById("chatMessages");
+  if (!box) return;
+  const div = document.createElement("div");
+  div.className = "chat-bubble " + (role === "user" ? "user" : "assistant");
+  div.innerHTML = htmlContent;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+async function sendScoutChatMessage(presetQuestion) {
+  const btn = document.getElementById("btnSendChat");
+  const inputEl = document.getElementById("chatQuestionInput");
+  if (!btn || btn.disabled) return;
+
+  const activeScoutId = String(window.currentScoutId || (typeof currentScoutId !== "undefined" ? currentScoutId : "") || "").trim();
+  if (!activeScoutId || activeScoutId.indexOf("SCT_") !== 0) {
+    alert("Open a candidate dossier first.");
+    return;
+  }
+
+  const question = String(presetQuestion || (inputEl ? inputEl.value : "") || "").trim();
+  if (!question) {
+    alert("Please type a follow-up question first.");
+    if (inputEl) inputEl.focus();
+    return;
+  }
+
+  const safeEscape = (typeof escapeHtml === "function")
+    ? escapeHtml
+    : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+  const agentMode = document.getElementById("chatAgentMode")?.value || "STRATEGIST";
+  const runWebCheck = Boolean(document.getElementById("chatRunWebCheck")?.checked);
+  const webQuery = runWebCheck ? (document.getElementById("chatWebQuery")?.value || "").trim() : "";
+
+  const reqScoutId = activeScoutId;
+  const historySnapshot = Array.isArray(window._activeChatHistory) ? window._activeChatHistory.slice(-6) : [];
+
+  appendChatBubble_("user", safeEscape(question));
+  if (!presetQuestion && inputEl) inputEl.value = "";
+  const followBox = document.getElementById("chatFollowUps");
+  if (followBox) followBox.innerHTML = "";
+
+  btn.disabled = true;
+  const origLabel = btn.innerText;
+  btn.innerText = runWebCheck ? "🔍 Checking web & transcripts..." : "⏳ Thinking...";
+
+  try {
+    const res = await postScoutApi({
+      action: "askScoutDossier",
+      scoutId: reqScoutId,
+      question: question,
+      agentMode: agentMode,
+      runWebCheck: runWebCheck,
+      webQuery: webQuery,
+      chatHistory: historySnapshot
+    });
+
+    if (!res || !res.ok) {
+      throw new Error((res && res.error) || "Chat failed.");
+    }
+
+    // Abort rendering if user switched to a different candidate while Gemini was responding
+    if (window._activeChatScoutId !== reqScoutId) return;
+
+    if (!Array.isArray(window._activeChatHistory)) window._activeChatHistory = [];
+    window._activeChatHistory.push({ role: "user", text: question });
+    window._activeChatHistory.push({ role: "assistant", text: res.answer || "" });
+    if (window._activeChatHistory.length > 12) {
+      window._activeChatHistory = window._activeChatHistory.slice(-12);
+    }
+
+    const metaBits = [];
+    if (res.transcriptsLoaded > 0) metaBits.push(`📄 ${res.transcriptsLoaded} transcript(s)`);
+    if (res.webChecked) metaBits.push(res.webResultsFound ? "🌐 Web corroborated" : "🌐 Web checked (no new hits)");
+
+    const pinText = String(res.suggestedPin || res.answer || "").trim();
+    const bubbleHtml =
+      `<div>${safeEscape(res.answer || "")}</div>` +
+      (metaBits.length ? `<div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 6px;">${safeEscape(metaBits.join(" · "))}</div>` : "") +
+      (pinText ? `<div style="margin-top: 8px;"><button type="button" class="btn-pill push" data-pin="${safeEscape(pinText)}" onclick="pinChatInsight(this.dataset.pin, this)">📌 Pin to Chronicle</button></div>` : "");
+
+    appendChatBubble_("assistant", bubbleHtml);
+
+    if (followBox && Array.isArray(res.suggestedFollowUps) && res.suggestedFollowUps.length > 0) {
+      followBox.innerHTML = res.suggestedFollowUps.slice(0, 3).map(q => {
+        const cleanQ = String(q || "").trim();
+        if (!cleanQ) return "";
+        return `<button type="button" class="chat-chip" data-q="${safeEscape(cleanQ)}" onclick="sendScoutChatMessage(this.dataset.q)">${safeEscape(cleanQ)}</button>`;
+      }).filter(Boolean).join("");
+    }
+  } catch (err) {
+    if (window._activeChatScoutId === reqScoutId) {
+      appendChatBubble_("assistant", `<span style="color: var(--red);">⚠️ ${safeEscape(err && err.message ? err.message : err)}</span>`);
+      if (!presetQuestion && inputEl && !inputEl.value) inputEl.value = question;
+    }
+  } finally {
+    btn.disabled = false;
+    btn.innerText = origLabel;
+  }
+}
+
+async function pinChatInsight(noteText, btnEl) {
+  if (btnEl && btnEl.disabled) return;
+  const activeScoutId = String(window.currentScoutId || (typeof currentScoutId !== "undefined" ? currentScoutId : "") || "").trim();
+  const cleanNote = String(noteText || "").trim();
+  if (!activeScoutId || activeScoutId.indexOf("SCT_") !== 0 || !cleanNote) return;
+
+  const reqScoutId = activeScoutId;
+  const origText = btnEl ? btnEl.innerText : "📌 Pin to Chronicle";
+  if (btnEl) { btnEl.disabled = true; btnEl.innerText = "⏳ Pinning..."; }
+
+  try {
+    const res = await postScoutApi({
+      action: "pinScoutNote",
+      scoutId: reqScoutId,
+      noteText: cleanNote,
+      source: "DUE_DILIGENCE_CHAT"
+    });
+    if (!res || !res.ok) throw new Error((res && res.error) || "Failed to pin note.");
+
+    if (window._activeChatScoutId === reqScoutId && Array.isArray(res.chronicle)) {
+      if (typeof renderChronicleList_ === "function") renderChronicleList_(res.chronicle);
+      if (typeof renderPhase4Insights_ === "function") renderPhase4Insights_({ scoutId: reqScoutId, chronicle: res.chronicle });
+    }
+
+    const cached = (typeof findCandidateByScoutId === "function") ? findCandidateByScoutId(reqScoutId) : null;
+    if (cached && Array.isArray(res.chronicle)) {
+      cached.eventChronicle = res.chronicle;
+    }
+
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.classList.remove("push");
+      btnEl.innerText = "✅ Pinned";
+    }
+    if (typeof showToast === "function") showToast("📌 Insight pinned to Chronicle!");
+  } catch (err) {
+    alert("⚠️ Pin notice: " + (err && err.message ? err.message : err));
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerText = origText;
+    }
+  }
+}
 </script>
 </body>
 </html>
