@@ -2521,6 +2521,12 @@ window._activeChatScoutId = "";
     if (chatMsgEl) chatMsgEl.innerHTML = "";
     const chatFollowEl = document.getElementById("chatFollowUps");
     if (chatFollowEl) chatFollowEl.innerHTML = "";
+    const chatWebCb = document.getElementById("chatRunWebCheck");
+    if (chatWebCb) chatWebCb.checked = false;
+    const chatWebIn = document.getElementById("chatWebQuery");
+    if (chatWebIn) { chatWebIn.value = ""; chatWebIn.style.display = "none"; }
+    const chatQIn = document.getElementById("chatQuestionInput");
+    if (chatQIn) chatQIn.value = "";
   }
   window._activeChatScoutId = data.scoutId || "";
   if (typeof currentScoutId !== "undefined") currentScoutId = window.currentScoutId;
@@ -3493,6 +3499,11 @@ function appendToCurrentWorkspaceProfile() {
         pipelineTotalCount = Math.max(0, pipelineTotalCount - 1);
         pipelineNextOffset = Math.max(0, pipelineNextOffset - 1);
         applyPipelineFilters();
+      if (window._armedSessionScoutId === candidate.scoutId) {
+          postScoutApi({ action: "armScoutSession", disarm: true })
+            .then(() => { if (typeof renderArmedI8Banner_ === "function") renderArmedI8Banner_(null); })
+            .catch(() => {});
+        }
         showToast(`Permanently wiped ${candidate.fullName} and vault media.`);
       } else {
         throw new Error((data && data.error) || "Server rejected deletion request.");
@@ -3906,7 +3917,11 @@ async function executeProfileMerge() {
         applyPipelineFilters();
       }
     }
-
+if (window._armedSessionScoutId === duplicateId) {
+      postScoutApi({ action: "armScoutSession", disarm: true })
+        .then(() => { if (typeof renderArmedI8Banner_ === "function") renderArmedI8Banner_(null); })
+        .catch(() => {});
+    }
     closeMergeModal();
     if (typeof showToast === "function") {
       showToast(`🔗 Merged into ${primaryLabel} (${res.movedFilesCount || 0} Drive file(s) moved).`);
