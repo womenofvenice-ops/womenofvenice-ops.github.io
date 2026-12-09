@@ -1338,30 +1338,60 @@
 <!-- STEP 2: AUDIT & INTELLIGENCE DASHBOARD -->
   <!-- 🛡️ Starts hidden until renderCandidateProfile() reveals it with real data -->
   <div class="card" id="resultsView" style="display: none;">
-    <div class="workspace-title-row">
-      <div class="card-title">2. Candidate Intelligence Dossier</div>
-      <div class="workspace-actions">
-        <button type="button" class="btn-pill" id="btnBackToPipeline" style="display: none;" onclick="switchView('pipeline')">← Back to Pipeline</button>
+    <!-- PINNED WORKSPACE HEADER (Row 1: High-Frequency Controls) -->
+    <div class="ws-header-primary">
+      <div class="card-title" style="margin-bottom: 0;">2. Intelligence Workspace</div>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+        <button type="button" class="btn-pill" id="btnBackToPipeline" style="display: none;" onclick="switchView('pipeline')">← Pipeline</button>
+        <button type="button" class="btn-pill feedback-btn" id="btnFeedbackUp" onclick="handleFeedbackVote('UP')" title="High-Value Priority Signal (Trains Taste Memory)">👍</button>
+        <button type="button" class="btn-pill feedback-btn" id="btnFeedbackDown" onclick="handleFeedbackVote('DOWN')" title="Low Alignment Signal (Trains Taste Memory)">👎</button>
+        <button type="button" class="btn-pill push" id="btnPreMeetingBrief" onclick="loadPreMeetingBrief()">⚡ 10s Brief</button>
         <button type="button" class="btn-pill push" id="btnArmWorkspaceI8" onclick="openArmI8Modal()">🎙️ Arm i8</button>
-        <button type="button" class="btn-pill push" id="btnAppendCurrent" onclick="appendToCurrentWorkspaceProfile()">📎 Append New Media</button>
-        <button type="button" class="btn-pill" id="btnEditContact" onclick="toggleContactEditPanel()">✏️ Edit Contact &amp; Stage</button>
-        <button type="button" class="btn-pill push" id="btnPromoteWorkspace" onclick="promoteCurrentWorkspaceCandidate()">⚡ Push to Audition Desk</button>
-        <button type="button" class="btn-pill push" id="btnCopyOwnerScreener" style="display: none;" onclick="copyOwnerScreenerLink()" title="Private Owner Link (includes ?cid= Owner Mode — send only to this candidate)">🔗 Copy Owner Screener Link</button>
-        <a class="btn-pill" id="resVaultLink" href="#" target="_blank" rel="noopener noreferrer" style="display: none;">🗂️ Vault File</a>
       </div>
     </div>
 
     <div class="profile-header">
       <div>
-        <h2 class="performer-name" id="resName">Performer Name</h2>
-        <div class="performer-handles" id="resMeta">@handle · direct@cinema.it</div>
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+          <h2 class="performer-name" id="resName">Contact Name</h2>
+          <span class="domain-chip" id="resDomainChip" style="margin-left: 0;">GENERAL</span>
+        </div>
+        <div class="performer-handles" id="resMeta">@handle · direct@domain.com</div>
       </div>
       <div>
         <span class="badge" id="resBadge">85% Match</span>
       </div>
     </div>
 
-    <!-- ✏️ Manual Contact & Status Override Panel -->
+    <!-- PINNED WORKSPACE HEADER (Row 2: Secondary Actions Strip) -->
+    <div class="ws-header-secondary">
+      <button type="button" class="btn-pill" id="btnEditContact" onclick="toggleContactEditPanel()">✏️ Edit</button>
+      <button type="button" class="btn-pill" id="btnAppendCurrent" onclick="appendToCurrentWorkspaceProfile()">📎 Append</button>
+      <button type="button" class="btn-pill" id="btnPromoteWorkspace" onclick="promoteCurrentWorkspaceCandidate()">⚡ Push to Audition Desk</button>
+      <button type="button" class="btn-pill push" id="btnCopyOwnerScreener" style="display: none;" onclick="copyOwnerScreenerLink()" title="Private Owner Link (includes ?cid= Owner Mode — send only to this candidate)">🔗 Owner Screener</button>
+      <a class="btn-pill" id="resVaultLink" href="#" target="_blank" rel="noopener noreferrer" style="display: none;">🗂️ Vault</a>
+    </div>
+
+    <!-- Inline Taste Memory Reason Drawer -->
+    <div class="feedback-why-box" id="feedbackWhyBox" style="display: none;">
+      <label for="feedbackWhyInput" style="font-size: 0.72rem; margin-bottom: 6px;">Optional: Why did you rate <span id="feedbackWhyVoteLabel">this</span>? (Helps Gemini learn your taste)</label>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <input type="text" id="feedbackWhyInput" placeholder="e.g. Direct decision-maker in Milan hospitality..." autocomplete="off" style="flex: 1; min-width: 180px; margin-bottom: 0; padding: 8px 10px; font-size: 0.84rem;">
+        <button type="button" class="btn-pill push" id="btnSaveFeedbackWhy" onclick="saveFeedbackReason()">💾 Save Note</button>
+        <button type="button" class="btn-pill" onclick="toggleFeedbackWhyBox(false)">Dismiss</button>
+      </div>
+    </div>
+
+    <!-- 10-Second Pre-Meeting Tactical Brief Drawer -->
+    <div class="brief-card" id="preMeetingBriefBox" style="display: none;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+        <strong style="color: #2ecc71; font-size: 0.82rem; letter-spacing: 0.5px; text-transform: uppercase;">⚡ 10-Second Pre-Meeting Brief</strong>
+        <button type="button" onclick="document.getElementById('preMeetingBriefBox').style.display='none'" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:0.85rem;">✕</button>
+      </div>
+      <div id="preMeetingBriefContent"></div>
+    </div>
+
+    <!-- ✏️ Manual Contact, Domain, Casting & Stage Override Panel (Pinned Above Tabs) -->
     <div class="contact-edit-panel" id="contactEditPanel" style="display: none;">
       <div class="contact-edit-grid">
         <div class="contact-edit-field">
@@ -1373,14 +1403,18 @@
           <input type="text" id="editHandle" placeholder="@handle">
         </div>
         <div class="contact-edit-field">
-          <label for="editEmail">Contact Email</label>
+          <label for="editEmail">Primary Email</label>
           <input type="email" id="editEmail" placeholder="name@domain.com">
         </div>
         <div class="contact-edit-field">
-          <label for="editPhone">Phone / WhatsApp</label>
+          <label for="editPhone">Primary Phone / WhatsApp</label>
           <input type="tel" id="editPhone" placeholder="+39 ...">
         </div>
-        <div class="contact-edit-field" style="grid-column: 1 / -1;">
+        <div class="contact-edit-field">
+          <label for="editPrimaryDomain">Primary Domain (Col U)</label>
+          <input type="text" id="editPrimaryDomain" placeholder="GENERAL, HOSPITALITY, FINANCE...">
+        </div>
+        <div class="contact-edit-field">
           <label for="editStage">Engagement Stage</label>
           <select id="editStage">
             <option value="">— Keep Current Stage —</option>
@@ -1392,114 +1426,157 @@
             <option value="ARCHIVED">ARCHIVED</option>
           </select>
         </div>
+        <div class="contact-edit-field">
+          <label for="editSecondaryEmails">Secondary Emails (comma-separated)</label>
+          <input type="text" id="editSecondaryEmails" placeholder="personal@gmail.com, work@co.it">
+        </div>
+        <div class="contact-edit-field">
+          <label for="editSecondaryHandles">Secondary Handles (comma-separated)</label>
+          <input type="text" id="editSecondaryHandles" placeholder="@alt_handle, linkedin_slug">
+        </div>
+        <div class="contact-edit-field" style="grid-column: 1 / -1;">
+          <label for="editSecondaryPhones">Secondary Phones (comma-separated)</label>
+          <input type="text" id="editSecondaryPhones" placeholder="+39 ..., +44 ...">
+        </div>
+        <div class="contact-edit-field" style="grid-column: 1 / -1;">
+          <label class="casting-toggle-pill" style="padding: 8px 12px;">
+            <input type="checkbox" id="editCastingToggle">
+            <span>🎭 Casting / WOV Studio Lead (enables /screener.html outreach links &amp; Audition Desk emphasis)</span>
+          </label>
+        </div>
       </div>
       <div class="contact-edit-actions">
-        <button type="button" class="btn-action highlight" id="btnSaveContact" onclick="saveContactOverride()">💾 Save Contact &amp; Stage</button>
+        <button type="button" class="btn-action highlight" id="btnSaveContact" onclick="saveContactOverride()">💾 Save Contact &amp; Meta</button>
         <button type="button" class="btn-action" onclick="toggleContactEditPanel(false)">Cancel</button>
       </div>
     </div>
-    
-    <!-- 🖼️ Headshot Gallery (Auto-unhides via renderHeadshotGallery) -->
-    <div class="headshot-gallery" id="resGallery" style="display: none;"></div>
 
-    <!-- 🎯 Dynamic Competency Vectors -->
-    <div class="vector-pills" id="resVectors" style="display: none;"></div>
-
-    <label style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: var(--gold, #f6e4b8); letter-spacing: 1px; display: block; margin: 14px 0 6px 0;">
-      Living Entity Dossier
-    </label>
-    <!-- 🛡️ white-space: pre-wrap preserves multi-paragraph AI research linebreaks -->
-    <div class="dossier-box" id="resDossier" style="background: var(--bg-surface-elevated, #161c24); border: 1px solid var(--border, rgba(255,255,255,0.12)); border-radius: 8px; padding: 14px; font-size: 0.88rem; line-height: 1.6; color: #cbd5e1; white-space: pre-wrap;">
-      Loading verified research...
-    </div>
-<!-- 🧭 AI Recommended Best Move & Confidence -->
-    <div class="insight-card rec-move" id="resRecommendedMoveBox" style="display: none;">
-      <div class="probes-title" style="color: #2ecc71;">🧭 Recommended Next Move</div>
-      <div id="resRecommendedMoveContent" style="font-size: 0.86rem; color: #e2e8f0; line-height: 1.55;"></div>
+    <!-- 3-TAB WORKSPACE BAR + DESKTOP EXPAND ALL -->
+    <div class="ws-tabs-bar" id="wsTabsBar">
+      <button type="button" class="ws-tab-btn active" id="wsTabBtn_intel" onclick="switchWorkspaceTab('intel')">🧠 Intel <span class="ws-tab-badge" id="wsTabBadge_intel" style="display:none;">0</span></button>
+      <button type="button" class="ws-tab-btn" id="wsTabBtn_act" onclick="switchWorkspaceTab('act')">⚡ Act <span class="ws-tab-badge" id="wsTabBadge_act">0</span></button>
+      <button type="button" class="ws-tab-btn" id="wsTabBtn_chat" onclick="switchWorkspaceTab('chat')">💬 Chat &amp; Log <span class="ws-tab-badge" id="wsTabBadge_chat">0</span></button>
+      <button type="button" class="ws-expand-btn" id="btnWsExpandAll" onclick="toggleWorkspaceExpandAll()" title="Show all 3 Workspace sections at once (Desktop)">⊞ Expand All</button>
     </div>
 
-    <!-- 📋 Open Commitments Checklist -->
-    <div class="insight-card" id="resCommitmentsBox" style="display: none;">
-      <div class="probes-title">📋 Open Commitments</div>
-      <div id="resCommitmentsList"></div>
-    </div>
+    <div id="wsPanesRoot">
+      <!-- TAB 1: INTEL & VERIFY -->
+      <div class="ws-pane active" id="wsPane_intel">
+        <div class="headshot-gallery" id="resGallery" style="display: none;"></div>
+        <div class="vector-pills" id="resVectors" style="display: none;"></div>
 
-    <!-- 🔗 Mentioned People & Entities -->
-    <div class="insight-card" id="resEntitiesBox" style="display: none;">
-      <div class="probes-title">🔗 Mentioned People &amp; Venues</div>
-      <div class="entity-chips" id="resEntitiesList"></div>
-    </div>
-    
-    <!-- 🧠 Active Directorial Probes (AI Questions for Claudio) -->
-    <div class="probes-card" id="resProbesBox" style="display: none;">
-      <div class="probes-title">🎯 Active Directorial Probes (Micro-Experiments)</div>
-      <div id="resProbesList"></div>
-    </div>
+        <label style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: var(--gold, #f6e4b8); letter-spacing: 1px; display: block; margin: 10px 0 6px 0;">
+          Living Entity Dossier
+        </label>
+        <div class="dossier-box" id="resDossier" style="background: var(--bg-surface-elevated, #161c24); border: 1px solid var(--border, rgba(255,255,255,0.12)); border-radius: 8px; padding: 14px; font-size: 0.88rem; line-height: 1.6; color: #cbd5e1; white-space: pre-wrap;">
+          Loading verified research...
+        </div>
 
-    <!-- 📜 Cumulative Interaction Chronicle (Loaded via Profile Workspace) -->
-    <div class="chronicle-card" id="resChronicleBox" style="display: none;">
-      <div class="probes-title">📜 Living Interaction Chronicle</div>
-      <div class="chronicle-list" id="resChronicleList"></div>
-    </div>
-<!-- 💬 Due Diligence Chat Drawer (askScoutDossier + pinScoutNote — Non-Mutating Until Pinned) -->
-    <div class="chat-box" id="resChatBox">
-      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
-        <div class="probes-title" style="margin-bottom: 0;">💬 Continue Due Diligence (Chat &amp; Transcripts)</div>
-        <select id="chatAgentMode" aria-label="Chat Agent Mode" style="background: var(--bg-base); border: 1px solid var(--border); color: var(--text-main); border-radius: 6px; padding: 5px 8px; font-size: 0.76rem; outline: none;">
-          <option value="STRATEGIST">🧭 Strategist</option>
-          <option value="VERIFIER">🔍 Fact Verifier</option>
-          <option value="OUTREACH_COACH">✉️ Outreach Coach</option>
-          <option value="DIRECTOR">🎬 Director Lens</option>
-        </select>
+        <!-- ⚠️ Claims to Verify / Contradictions -->
+        <div class="claims-card" id="resClaimsBox" style="display: none;">
+          <div class="probes-title" style="color: var(--amber);">⚠️ Claims to Verify &amp; Discrepancies</div>
+          <div id="resClaimsList"></div>
+        </div>
+
+        <!-- 🔗 Verified Web Sources -->
+        <div class="sources-card" id="resSourcesBox" style="display: none;">
+          <div class="probes-title" style="display: flex; justify-content: space-between; align-items: center;">
+            <span>🔗 Verified Web Sources</span>
+            <span id="resSourcesAudit" style="font-size: 0.7rem; color: var(--text-muted); font-weight: 600;"></span>
+          </div>
+          <div class="source-links-list" id="resSourcesList"></div>
+        </div>
       </div>
 
-      <div class="chat-messages" id="chatMessages"></div>
-      <div id="chatFollowUps" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;"></div>
+      <!-- TAB 2: ACT & OUTREACH -->
+      <div class="ws-pane" id="wsPane_act">
+        <div class="insight-card rec-move" id="resRecommendedMoveBox" style="display: none;">
+          <div class="probes-title" style="color: #2ecc71;">🧭 Recommended Next Move</div>
+          <div id="resRecommendedMoveContent" style="font-size: 0.86rem; color: #e2e8f0; line-height: 1.55;"></div>
+        </div>
 
-      <label style="display: inline-flex; align-items: center; gap: 8px; text-transform: none; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; cursor: pointer;">
-        <input type="checkbox" id="chatRunWebCheck" onchange="toggleChatWebQueryInput()" style="width: auto; margin: 0; accent-color: var(--gold);">
-        <span>🔍 Also run live web check (text-only)</span>
-      </label>
-      <input type="text" id="chatWebQuery" placeholder="Optional custom web query (leave blank to auto-build from question)..." autocomplete="off" style="display: none; margin-bottom: 10px; font-size: 0.84rem; padding: 9px 11px;">
+        <div class="insight-card" id="resCommitmentsBox" style="display: none;">
+          <div class="probes-title">📋 Commitments (Synced)</div>
+          <div id="resCommitmentsList"></div>
+        </div>
 
-      <textarea id="chatQuestionInput" rows="2" placeholder="Ask about facts, promises, inconsistencies, or draft variations (answers stay out of Chronicle unless pinned)..." onkeydown="if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); sendScoutChatMessage(); }" style="margin-bottom: 8px; font-size: 0.86rem;"></textarea>
-      <button type="button" class="btn-action highlight" id="btnSendChat" onclick="sendScoutChatMessage()" style="width: 100%;">
-        💬 Ask Gemini (Read-Only Chat)
-      </button>
-    </div>
-    <!-- ⚡ Interactive Calibration Chatbox (Human-in-the-Loop Re-scoring) -->
-    <div class="calibration-box" id="resCalibrationBox">
-      <label style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: var(--gold, #f6e4b8); letter-spacing: 1px; display: block; margin-bottom: 6px;">
-        ⚡ Continuous Calibration &amp; Field Reflections
-      </label>
-      <textarea id="calibrationInput" rows="2" placeholder="Report observation, answers to probes, or conversation outcomes..." style="width: 100%; box-sizing: border-box; background: #0e1217; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; color: #fff; padding: 10px; font-family: inherit; font-size: 0.85rem; resize: vertical; outline: none; margin-bottom: 8px;"></textarea>
-      <button type="button" class="btn-action highlight" id="btnCalibrate" onclick="submitCalibration()" style="width: 100%; background: var(--red, #a8492e); color: #fff; border: none; padding: 10px 16px; border-radius: 99px; font-size: 0.82rem; font-weight: 700; cursor: pointer; transition: opacity 0.2s;">
-        ⚡ Calibrate &amp; Re-score Dossier
-      </button>
-    </div>
+        <div class="probes-card" id="resProbesBox" style="display: none;">
+          <div class="probes-title">🎯 Active Probes (Next Conversation)</div>
+          <div id="resProbesList"></div>
+        </div>
 
-    <!-- STEP 3: HUMAN-IN-THE-LOOP CORRESPONDENCE -->
-    <div class="card-title" style="margin-top: 10px;">
-      <span>3. Contextual Directorial Outreach</span>
-      <span style="font-weight: normal; color: var(--gold); font-size: 0.75rem;">Human-in-the-Loop Approved</span>
-    </div>
+        <div class="card-title" style="margin-top: 10px;">
+          <span>Contextual Outreach</span>
+          <span style="font-weight: normal; color: var(--gold); font-size: 0.75rem;">Human-Approved</span>
+        </div>
 
-    <div class="channel-nav">
-      <button class="channel-tab active" id="tabWa" onclick="switchChannel('whatsapp')">💬 WhatsApp</button>
-      <button class="channel-tab" id="tabIg" onclick="switchChannel('instagram_dm')">📸 Instagram DM</button>
-      <button class="channel-tab" id="tabEmail" onclick="switchChannel('email')">✉️ Formal Email</button>
-    </div>
+        <div class="channel-nav">
+          <button class="channel-tab active" id="tabWa" onclick="switchChannel('whatsapp')">💬 WhatsApp</button>
+          <button class="channel-tab" id="tabIg" onclick="switchChannel('instagram_dm')">📸 Instagram DM</button>
+          <button class="channel-tab" id="tabEmail" onclick="switchChannel('email')">✉️ Formal Email</button>
+        </div>
 
-    <div class="edit-hint">
-      <span>✏️ Personalize / edit message before sending:</span>
-      <span id="wordCount">0 words</span>
-    </div>
-    <textarea class="draft-textarea" id="draftContent" oninput="updateWordCount()"></textarea>
+        <div class="edit-hint">
+          <span>✏️ Personalize / edit message before sending:</span>
+          <span id="wordCount">0 words</span>
+        </div>
+        <textarea class="draft-textarea" id="draftContent" oninput="updateWordCount()"></textarea>
 
-    <div class="action-row">
-      <button class="btn-action highlight" onclick="copyCurrentDraft()">📋 Copy Draft</button>
-      <a class="btn-action whatsapp" id="btnLaunchApp" href="#" target="_blank">📲 Send WhatsApp</a>
-      <button class="btn-action" onclick="markCandidateContacted()">✅ Mark Contacted</button>
+        <div class="action-row" style="margin-bottom: 18px;">
+          <button class="btn-action highlight" onclick="copyCurrentDraft()">📋 Copy Draft</button>
+          <a class="btn-action whatsapp" id="btnLaunchApp" href="#" target="_blank">📲 Send WhatsApp</a>
+          <button class="btn-action" onclick="markCandidateContacted()">✅ Mark Contacted</button>
+        </div>
+
+        <div class="insight-card" id="resEntitiesBox" style="display: none;">
+          <div class="probes-title">🔗 Mentioned People &amp; Venues</div>
+          <div class="entity-chips" id="resEntitiesList"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: CHAT & HISTORY -->
+      <div class="ws-pane" id="wsPane_chat">
+        <div class="chat-box" id="resChatBox">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+            <div class="probes-title" style="margin-bottom: 0;">💬 Continue Due Diligence <span class="mode-tag-ro" style="margin-left: 6px;">Read-Only until 📌 Pinned</span></div>
+            <select id="chatAgentMode" aria-label="Chat Agent Mode" style="background: var(--bg-base); border: 1px solid var(--border); color: var(--text-main); border-radius: 6px; padding: 5px 8px; font-size: 0.76rem; outline: none;">
+              <option value="STRATEGIST">🧭 Strategist</option>
+              <option value="VERIFIER">🔍 Fact Verifier</option>
+              <option value="OUTREACH_COACH">✉️ Outreach Coach</option>
+              <option value="DIRECTOR">🎬 Director Lens</option>
+            </select>
+          </div>
+
+          <div class="chat-messages" id="chatMessages"></div>
+          <div id="chatFollowUps" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;"></div>
+
+          <label style="display: inline-flex; align-items: center; gap: 8px; text-transform: none; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; cursor: pointer;">
+            <input type="checkbox" id="chatRunWebCheck" onchange="toggleChatWebQueryInput()" style="width: auto; margin: 0; accent-color: var(--gold);">
+            <span>🔍 Also run live web check (text-only)</span>
+          </label>
+          <input type="text" id="chatWebQuery" placeholder="Optional custom web query (leave blank to auto-build from question)..." autocomplete="off" style="display: none; margin-bottom: 10px; font-size: 0.84rem; padding: 9px 11px;">
+
+          <textarea id="chatQuestionInput" rows="2" placeholder="Ask about facts, promises, inconsistencies, or draft variations (answers stay out of Chronicle unless pinned)..." onkeydown="if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); sendScoutChatMessage(); }" style="margin-bottom: 8px; font-size: 0.86rem;"></textarea>
+          <button type="button" class="btn-action highlight" id="btnSendChat" onclick="sendScoutChatMessage()" style="width: 100%;">
+            💬 Ask Gemini (Read-Only Chat)
+          </button>
+        </div>
+
+        <div class="calibration-box" id="resCalibrationBox">
+          <label style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: var(--gold, #f6e4b8); letter-spacing: 1px; display: block; margin-bottom: 6px;">
+            ⚡ Continuous Calibration &amp; Field Reflections <span class="mode-tag-mut" style="margin-left: 6px;">Mutating — Updates Dossier &amp; Score</span>
+          </label>
+          <textarea id="calibrationInput" rows="2" placeholder="Report new observation, call outcome, or corrections to update dossier &amp; score..." style="width: 100%; box-sizing: border-box; background: #0e1217; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; color: #fff; padding: 10px; font-family: inherit; font-size: 0.85rem; resize: vertical; outline: none; margin-bottom: 8px;"></textarea>
+          <button type="button" class="btn-action highlight" id="btnCalibrate" onclick="submitCalibration()" style="width: 100%; background: var(--red, #a8492e); color: #fff; border: none; padding: 10px 16px; border-radius: 99px; font-size: 0.82rem; font-weight: 700; cursor: pointer; transition: opacity 0.2s;">
+            ⚡ Calibrate &amp; Re-score Dossier
+          </button>
+        </div>
+
+        <div class="chronicle-card" id="resChronicleBox" style="display: none;">
+          <div class="probes-title">📜 Living Interaction Chronicle</div>
+          <div class="chronicle-list" id="resChronicleList"></div>
+        </div>
+      </div>
     </div>
   </div> <!-- Closes #resultsView -->
 </div> <!-- Closes #intakeView -->
@@ -2710,7 +2787,12 @@ window._activeChatScoutId = "";
   window._activeChatHistory = [];
   window._currentMentionedEntities = [];
 
-  async function openDeepLinkedScoutProfile_(scoutId) {
+  window._entityCloudSearchCache = {};
+  window._workspaceExpandAll = false;
+  try { window._workspaceExpandAll = localStorage.getItem("wov_ws_expand_all") === "1"; } catch (eEx) {}
+
+  async function openDeepLinkedScoutProfile_(scoutId, extraOpts) {
+    const opts = (extraOpts && typeof extraOpts === "object") ? extraOpts : {};
     try {
       const res = await postScoutApi({ action: "getScoutProfile", scoutId: scoutId });
       if (!res || !res.ok) {
@@ -2718,9 +2800,219 @@ window._activeChatScoutId = "";
         return;
       }
       switchView("intake");
-      renderCandidateProfile(res, { preservePipelineCache: true, fromPipeline: false });
+      renderCandidateProfile(res, {
+        preservePipelineCache: true,
+        fromPipeline: Boolean(opts.fromPipeline),
+        initialTab: opts.initialTab || undefined
+      });
     } catch (err) {
       if (typeof showToast === "function") showToast("⚠️ Deep-link notice: " + (err && err.message ? err.message : err));
+    }
+  }
+
+  function applyWorkspaceTabUi_() {
+    const root = document.getElementById("wsPanesRoot");
+    const expandBtn = document.getElementById("btnWsExpandAll");
+    const activeTab = window._activeWorkspaceTab || "intel";
+    const isExpand = Boolean(window._workspaceExpandAll);
+
+    if (root) root.classList.toggle("ws-expand-all", isExpand);
+    if (expandBtn) {
+      expandBtn.classList.toggle("active", isExpand);
+      expandBtn.innerText = isExpand ? "⊟ Tab View" : "⊞ Expand All";
+    }
+
+    ["intel", "act", "chat"].forEach(t => {
+      const btn = document.getElementById("wsTabBtn_" + t);
+      const pane = document.getElementById("wsPane_" + t);
+      const isAct = (t === activeTab);
+      if (btn) btn.classList.toggle("active", !isExpand && isAct);
+      if (pane) pane.classList.toggle("active", isAct);
+    });
+  }
+
+  function switchWorkspaceTab(tabName) {
+    if (["intel", "act", "chat"].indexOf(tabName) === -1) return;
+    window._activeWorkspaceTab = tabName;
+    if (window._workspaceExpandAll) {
+      window._workspaceExpandAll = false;
+      try { localStorage.setItem("wov_ws_expand_all", "0"); } catch (eS) {}
+    }
+    applyWorkspaceTabUi_();
+  }
+
+  function toggleWorkspaceExpandAll() {
+    window._workspaceExpandAll = !window._workspaceExpandAll;
+    try { localStorage.setItem("wov_ws_expand_all", window._workspaceExpandAll ? "1" : "0"); } catch (eS) {}
+    applyWorkspaceTabUi_();
+  }
+
+  function updateWorkspaceTabBadges_(dataOpt) {
+    const meta = (dataOpt && dataOpt.entityMeta && typeof dataOpt.entityMeta === "object")
+      ? dataOpt.entityMeta
+      : (window._currentProfileMeta || {});
+    const chron = (dataOpt && Array.isArray(dataOpt.chronicle)) ? dataOpt.chronicle : null;
+
+    const intelBadge = document.getElementById("wsTabBadge_intel");
+    if (intelBadge) {
+      const claims = Array.isArray(meta.claimsToVerify) ? meta.claimsToVerify : [];
+      const warnCount = claims.filter(c => c && (c.status === "CONTRADICTION" || c.status === "UNVERIFIED")).length;
+      if (warnCount > 0) {
+        intelBadge.innerText = "⚠️ " + warnCount;
+        intelBadge.classList.add("warn");
+        intelBadge.style.display = "inline-block";
+      } else {
+        intelBadge.style.display = "none";
+        intelBadge.classList.remove("warn");
+      }
+    }
+
+    const actBadge = document.getElementById("wsTabBadge_act");
+    if (actBadge) {
+      const openCount = Number(meta.openCommitmentCount != null ? meta.openCommitmentCount : (Array.isArray(meta.openCommitments) ? meta.openCommitments.length : 0)) || 0;
+      actBadge.innerText = String(openCount);
+      actBadge.classList.toggle("warn", openCount > 0);
+    }
+
+    const chatBadge = document.getElementById("wsTabBadge_chat");
+    if (chatBadge && chron) {
+      chatBadge.innerText = String(chron.length);
+    }
+  }
+
+  function renderFeedbackUi_(metaOpt) {
+    const meta = metaOpt || window._currentProfileMeta || {};
+    const fb = (meta.feedback && typeof meta.feedback === "object") ? meta.feedback : {};
+    const vote = String(fb.vote || "NONE").toUpperCase();
+    const upBtn = document.getElementById("btnFeedbackUp");
+    const downBtn = document.getElementById("btnFeedbackDown");
+    if (upBtn) upBtn.classList.toggle("active-up", vote === "UP");
+    if (downBtn) downBtn.classList.toggle("active-down", vote === "DOWN");
+  }
+
+  function toggleFeedbackWhyBox(show, voteLabel) {
+    const box = document.getElementById("feedbackWhyBox");
+    if (!box) return;
+    box.style.display = show ? "block" : "none";
+    const lbl = document.getElementById("feedbackWhyVoteLabel");
+    if (lbl && voteLabel) lbl.innerText = voteLabel === "UP" ? "👍 Priority" : "👎 Low Fit";
+    if (show) {
+      const inp = document.getElementById("feedbackWhyInput");
+      if (inp) {
+        inp.value = String(window._currentProfileMeta?.feedback?.reason || "");
+        inp.focus();
+      }
+    }
+  }
+
+  async function handleFeedbackVote(voteChoice) {
+    const reqScoutId = String(window.currentScoutId || "").trim();
+    if (!reqScoutId || reqScoutId.indexOf("SCT_") !== 0) return;
+
+    const curVote = String(window._currentProfileMeta?.feedback?.vote || "NONE").toUpperCase();
+    const nextVote = (curVote === voteChoice) ? "NONE" : voteChoice;
+
+    const upBtn = document.getElementById("btnFeedbackUp");
+    const downBtn = document.getElementById("btnFeedbackDown");
+    if ((upBtn && upBtn.disabled) || (downBtn && downBtn.disabled)) return;
+    if (upBtn) upBtn.disabled = true;
+    if (downBtn) downBtn.disabled = true;
+
+    try {
+      const res = await postScoutApi({
+        action: "submitFeedback",
+        scoutId: reqScoutId,
+        vote: nextVote,
+        reason: nextVote === "NONE" ? "" : String(window._currentProfileMeta?.feedback?.reason || "")
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || "Feedback save failed.");
+      if (window.currentScoutId !== reqScoutId) return;
+
+      if (res.entityMeta) window._currentProfileMeta = res.entityMeta;
+      if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(res);
+      renderFeedbackUi_(window._currentProfileMeta);
+      toggleFeedbackWhyBox(nextVote !== "NONE", nextVote);
+      if (typeof showToast === "function") {
+        showToast(nextVote === "NONE" ? "Rating cleared." : (nextVote === "UP" ? "👍 Marked Priority signal" : "👎 Marked Low Fit signal"));
+      }
+    } catch (err) {
+      alert("⚠️ Feedback notice: " + (err && err.message ? err.message : err));
+    } finally {
+      if (upBtn) upBtn.disabled = false;
+      if (downBtn) downBtn.disabled = false;
+    }
+  }
+
+  async function saveFeedbackReason() {
+    const btn = document.getElementById("btnSaveFeedbackWhy");
+    if (!btn || btn.disabled) return;
+    const reqScoutId = String(window.currentScoutId || "").trim();
+    const curVote = String(window._currentProfileMeta?.feedback?.vote || "NONE").toUpperCase();
+    if (!reqScoutId || curVote === "NONE") return;
+
+    const reason = (document.getElementById("feedbackWhyInput")?.value || "").trim();
+    btn.disabled = true;
+    const orig = btn.innerText;
+    btn.innerText = "⏳ Saving...";
+
+    try {
+      const res = await postScoutApi({
+        action: "submitFeedback",
+        scoutId: reqScoutId,
+        vote: curVote,
+        reason: reason
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || "Failed to save feedback reason.");
+      if (window.currentScoutId !== reqScoutId) return;
+
+      if (res.entityMeta) window._currentProfileMeta = res.entityMeta;
+      if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(res);
+      toggleFeedbackWhyBox(false);
+      if (typeof showToast === "function") showToast("💾 Taste note saved!");
+    } catch (err) {
+      alert("⚠️ Feedback notice: " + (err && err.message ? err.message : err));
+    } finally {
+      btn.disabled = false;
+      btn.innerText = orig;
+    }
+  }
+
+  async function loadPreMeetingBrief() {
+    const btn = document.getElementById("btnPreMeetingBrief");
+    const box = document.getElementById("preMeetingBriefBox");
+    const contentEl = document.getElementById("preMeetingBriefContent");
+    const reqScoutId = String(window.currentScoutId || "").trim();
+    if (!btn || btn.disabled || !reqScoutId || reqScoutId.indexOf("SCT_") !== 0) return;
+
+    const safeEscape = (typeof escapeHtml === "function")
+      ? escapeHtml
+      : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+    btn.disabled = true;
+    const orig = btn.innerText;
+    btn.innerText = "⏳ Briefing...";
+
+    try {
+      const res = await postScoutApi({ action: "preMeetingBrief", scoutId: reqScoutId });
+      if (!res || !res.ok || !res.brief) throw new Error((res && res.error) || "Brief unavailable.");
+      if (window.currentScoutId !== reqScoutId) return;
+
+      const b = res.brief;
+      const qs = Array.isArray(b.twoBestQuestions) ? b.twoBestQuestions.filter(Boolean) : [];
+      if (contentEl) {
+        contentEl.innerHTML =
+          `<div style="margin-bottom:6px;"><b>Who:</b> ${safeEscape(b.who || "")}</div>` +
+          `<div style="margin-bottom:6px;"><b>Last Touch:</b> ${safeEscape(b.lastInteraction || "")}</div>` +
+          `<div style="margin-bottom:6px;"><b>Open Promises &amp; Gaps:</b> ${safeEscape(b.openPromisesAndGaps || "")}</div>` +
+          (qs.length ? `<div><b>Ask Next:</b> ${qs.map(q => "• " + safeEscape(q)).join("<br>")}</div>` : "") +
+          (res.aiGenerated === false ? `<div style="font-size:0.72rem;color:var(--text-muted);margin-top:6px;">Deterministic fallback (offline/busy AI)</div>` : "");
+      }
+      if (box) box.style.display = "block";
+    } catch (err) {
+      alert("⚠️ Brief notice: " + (err && err.message ? err.message : err));
+    } finally {
+      btn.disabled = false;
+      btn.innerText = orig;
     }
   }
 
@@ -2786,15 +3078,46 @@ window._activeChatScoutId = "";
     return String(v || "").replace(/[.\-_]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
   }
 
-  function toggleCommitmentDone(commitKey, checkboxEl) {
-    if (!commitKey) return;
-    const isChecked = Boolean(checkboxEl && checkboxEl.checked);
+  async function toggleServerCommitmentStatus(checkboxEl) {
+    if (!checkboxEl || checkboxEl.disabled) return;
+    const reqScoutId = String(checkboxEl.dataset.scoutId || window.currentScoutId || "").trim();
+    const eventId = String(checkboxEl.dataset.eventId || "").trim();
+    const commitIdx = Number(checkboxEl.dataset.commitIdx);
+    if (!reqScoutId || !eventId || isNaN(commitIdx) || commitIdx < 0) return;
+
+    const nextDone = Boolean(checkboxEl.checked);
+    const nextStatus = nextDone ? "DONE" : "OPEN";
+    const rowEl = checkboxEl.closest(".commit-item");
+
+    checkboxEl.disabled = true;
+    if (rowEl) rowEl.classList.toggle("done", nextDone);
+
     try {
-      if (isChecked) localStorage.setItem("wov_commit_" + commitKey, "1");
-      else localStorage.removeItem("wov_commit_" + commitKey);
-    } catch (eSt) {}
-    const rowEl = checkboxEl ? checkboxEl.closest(".commit-item") : null;
-    if (rowEl) rowEl.classList.toggle("done", isChecked);
+      const res = await postScoutApi({
+        action: "updateCommitmentStatus",
+        scoutId: reqScoutId,
+        eventId: eventId,
+        commitIdx: commitIdx,
+        status: nextStatus
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || "Failed to update commitment.");
+      if (window.currentScoutId !== reqScoutId) return;
+
+      if (res.entityMeta) window._currentProfileMeta = res.entityMeta;
+      if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(res);
+      if (Array.isArray(res.chronicle)) {
+        renderChronicleList_(res.chronicle);
+        renderPhase4Insights_({ scoutId: reqScoutId, chronicle: res.chronicle, entityMeta: res.entityMeta });
+      }
+      updateWorkspaceTabBadges_({ chronicle: res.chronicle, entityMeta: res.entityMeta });
+      if (typeof showToast === "function") showToast(nextDone ? "✅ Commitment marked Done!" : "↩️ Commitment reopened.");
+    } catch (err) {
+      checkboxEl.checked = !nextDone;
+      if (rowEl) rowEl.classList.toggle("done", !nextDone);
+      alert("⚠️ Commitment sync notice: " + (err && err.message ? err.message : err));
+    } finally {
+      checkboxEl.disabled = false;
+    }
   }
 
   function spawnLeadFromEntity(entityName, entityContext) {
@@ -2813,13 +3136,12 @@ window._activeChatScoutId = "";
     if (typeof showToast === "function") showToast(`➕ Pre-filled intake for ${cleanName}.`);
   }
 
-  function refreshMentionedEntitiesLinks_() {
+  function renderEntityChipsDom_(entities, reqScoutId) {
     const box = document.getElementById("resEntitiesBox");
     const listEl = document.getElementById("resEntitiesList");
-    if (!box || !listEl) return;
+    if (!box || !listEl || window.currentScoutId !== reqScoutId) return;
 
-    const entities = Array.isArray(window._currentMentionedEntities) ? window._currentMentionedEntities : [];
-    if (entities.length === 0) {
+    if (!Array.isArray(entities) || entities.length === 0) {
       listEl.innerHTML = "";
       box.style.display = "none";
       return;
@@ -2830,7 +3152,6 @@ window._activeChatScoutId = "";
       : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
     const loadedList = (typeof cachedCandidates !== "undefined" && Array.isArray(cachedCandidates)) ? cachedCandidates : [];
-    const curSid = window.currentScoutId || "";
 
     listEl.innerHTML = entities.map(ent => {
       const nameStr = String((ent && ent.name) || "").trim();
@@ -2838,17 +3159,65 @@ window._activeChatScoutId = "";
       const ctxStr = String((ent && ent.context) || "").trim();
       const typeStr = String((ent && ent.type) || "").trim();
       const normName = normEntityCompare_(nameStr);
-      const matchedCand = normName
-        ? loadedList.find(c => c && c.scoutId !== curSid && normEntityCompare_(c.fullName) === normName)
+      let matchedCand = normName
+        ? loadedList.find(c => c && c.scoutId !== reqScoutId && normEntityCompare_(c.fullName) === normName)
         : null;
+      if (!matchedCand && normName && window._entityCloudSearchCache && window._entityCloudSearchCache[normName]) {
+        const cachedMatch = window._entityCloudSearchCache[normName];
+        if (cachedMatch && cachedMatch.scoutId !== reqScoutId) matchedCand = cachedMatch;
+      }
 
       if (matchedCand) {
-        return `<button type="button" class="entity-chip linked" data-scout-id="${safeEscape(matchedCand.scoutId)}" onclick="openProfileFromPipeline(this.dataset.scoutId)" title="${safeEscape(ctxStr || matchedCand.fullName)}">📂 ${safeEscape(nameStr)} (${safeEscape(matchedCand.scoutId)})</button>`;
+        return `<button type="button" class="entity-chip linked" data-scout-id="${safeEscape(matchedCand.scoutId)}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true })" title="${safeEscape(ctxStr || matchedCand.fullName)}">📂 ${safeEscape(nameStr)} (${safeEscape(matchedCand.scoutId)})</button>`;
       }
       return `<button type="button" class="entity-chip" data-name="${safeEscape(nameStr)}" data-context="${safeEscape(ctxStr)}" onclick="spawnLeadFromEntity(this.dataset.name, this.dataset.context)" title="${safeEscape(ctxStr || typeStr)}">➕ ${safeEscape(nameStr)}${typeStr ? " · " + safeEscape(typeStr) : ""}</button>`;
     }).filter(Boolean).join("");
 
     box.style.display = listEl.innerHTML ? "block" : "none";
+  }
+
+  async function refreshMentionedEntitiesLinks_() {
+    const entities = Array.isArray(window._currentMentionedEntities) ? window._currentMentionedEntities : [];
+    const reqScoutId = String(window.currentScoutId || "").trim();
+    renderEntityChipsDom_(entities, reqScoutId);
+    if (!entities.length || !reqScoutId) return;
+
+    const loadedList = (typeof cachedCandidates !== "undefined" && Array.isArray(cachedCandidates)) ? cachedCandidates : [];
+    const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
+    if (!webAppUrl) return;
+
+    const toLookup = [];
+    entities.forEach(ent => {
+      if (!ent || toLookup.length >= 5) return;
+      const typeUpper = String(ent.type || "PERSON").toUpperCase();
+      const nameStr = String(ent.name || "").trim();
+      const normName = normEntityCompare_(nameStr);
+      if (typeUpper !== "PERSON" || nameStr.length < 3 || !normName) return;
+      const inRam = loadedList.some(c => c && c.scoutId !== reqScoutId && normEntityCompare_(c.fullName) === normName);
+      if (inRam || Object.prototype.hasOwnProperty.call(window._entityCloudSearchCache, normName)) return;
+      toLookup.push({ nameStr: nameStr, normName: normName });
+    });
+
+    if (!toLookup.length) return;
+
+    let updatedAny = false;
+    for (let i = 0; i < toLookup.length; i++) {
+      if (window.currentScoutId !== reqScoutId) return;
+      const item = toLookup[i];
+      try {
+        const res = await postScoutApi({ action: "searchScoutProfiles", query: item.nameStr });
+        if (window.currentScoutId !== reqScoutId) return;
+        const hit = (res && res.ok && Array.isArray(res.matches))
+          ? res.matches.find(m => m && m.scoutId !== reqScoutId && normEntityCompare_(m.fullName) === item.normName)
+          : null;
+        window._entityCloudSearchCache[item.normName] = hit || null;
+        if (hit) updatedAny = true;
+      } catch (eLook) {}
+    }
+
+    if (updatedAny && window.currentScoutId === reqScoutId) {
+      renderEntityChipsDom_(entities, reqScoutId);
+    }
   }
 
   function renderPhase4Insights_(data) {
@@ -2886,7 +3255,10 @@ window._activeChatScoutId = "";
         ev.commitments.forEach((cm, cIdx) => {
           if (cm && cm.action) {
             allCommitments.push({
-              key: `${data.scoutId || "SCT"}_${ev.eventId || "EVT"}_${cIdx}`,
+              scoutId: String((data && data.scoutId) || window.currentScoutId || ""),
+              eventId: String(ev.eventId || ""),
+              commitIdx: cIdx,
+              isDone: String(cm.status || "OPEN").toUpperCase() === "DONE",
               owner: String(cm.owner || "Team").trim(),
               action: String(cm.action).trim(),
               due: String(cm.due_hint || "").trim()
@@ -2922,11 +3294,10 @@ window._activeChatScoutId = "";
 
     if (commBox && commList && allCommitments.length > 0) {
       commList.innerHTML = allCommitments.map(cm => {
-        let isDone = false;
-        try { isDone = localStorage.getItem("wov_commit_" + cm.key) === "1"; } catch (eC) {}
+        const disabledAttr = !cm.eventId ? 'disabled title="Legacy commitment missing eventId"' : "";
         return `
-          <label class="commit-item${isDone ? " done" : ""}">
-            <input type="checkbox" data-ckey="${safeEscape(cm.key)}" ${isDone ? "checked" : ""} onchange="toggleCommitmentDone(this.dataset.ckey, this)">
+          <label class="commit-item${cm.isDone ? " done" : ""}">
+            <input type="checkbox" data-scout-id="${safeEscape(cm.scoutId)}" data-event-id="${safeEscape(cm.eventId)}" data-commit-idx="${cm.commitIdx}" ${cm.isDone ? "checked" : ""} ${disabledAttr} onchange="toggleServerCommitmentStatus(this)">
             <span><b>${safeEscape(cm.owner)}:</b> ${safeEscape(cm.action)}${cm.due ? ` <em style="color:var(--gold);">(${safeEscape(cm.due)})</em>` : ""}</span>
           </label>
         `;
@@ -2937,6 +3308,7 @@ window._activeChatScoutId = "";
     window._currentMentionedEntities = collectedEnts;
     refreshMentionedEntitiesLinks_();
   }
+  
   // =========================================================================
   // 🎯 CANDIDATE PROFILE RENDERER (Hardened Production · Crash-Safe)
   // Scope-Synchronized · Null-Shielded · Audio Teardown · Safe Array Mutate
@@ -2967,8 +3339,13 @@ window._activeChatScoutId = "";
     if (chatWebIn) { chatWebIn.value = ""; chatWebIn.style.display = "none"; }
     const chatQIn = document.getElementById("chatQuestionInput");
     if (chatQIn) chatQIn.value = "";
-  }
-  window._activeChatScoutId = data.scoutId || "";
+ const briefBox = document.getElementById("preMeetingBriefBox");
+      if (briefBox) briefBox.style.display = "none";
+      const briefContent = document.getElementById("preMeetingBriefContent");
+      if (briefContent) briefContent.innerHTML = "";
+      if (typeof toggleFeedbackWhyBox === "function") toggleFeedbackWhyBox(false);
+    }
+    window._activeChatScoutId = data.scoutId || "";
   if (typeof currentScoutId !== "undefined") currentScoutId = window.currentScoutId;
   if (typeof currentGatewayUrl !== "undefined") currentGatewayUrl = data.gatewayUrl || "";
     if (typeof currentScreenerOwnerUrl !== "undefined") currentScreenerOwnerUrl = String(data.screenerOwnerUrl || "").trim();
@@ -3018,6 +3395,17 @@ window._activeChatScoutId = "";
   const nameEl = document.getElementById("resName");
   if (nameEl) nameEl.innerText = data.name || "Identified Contact";
 
+  const profMeta = window._currentProfileMeta || {};
+  const isAlreadyPromoted = String(data.engagementStage || data.nurtureStatus || "").trim().toUpperCase() === "PROMOTED";
+  const isCastingLead = Boolean(profMeta.isCastingLead) || isAlreadyPromoted;
+  const domainStr = String(window._currentProfileDomain || "GENERAL").replace(/_/g, " ");
+
+  const domChip = document.getElementById("resDomainChip");
+  if (domChip) {
+    domChip.innerText = isCastingLead ? `${domainStr} · 🎭 Casting` : domainStr;
+    domChip.classList.toggle("casting", isCastingLead);
+  }
+
   const metaEl = document.getElementById("resMeta");
   if (metaEl) {
     const metaParts = [];
@@ -3028,51 +3416,68 @@ window._activeChatScoutId = "";
     metaEl.innerText = metaParts.join(" · ") || "Direct Contact Tracked";
   }
 
-  // Null-Safe Score Badge
   const badge = document.getElementById("resBadge");
   if (badge) {
     const score = data.potentialScore ?? data.affinityScore ?? 50;
     const tier = data.tier || "PROMISING_OPPORTUNITY";
-    badge.innerText = `${score}% Match · ${String(tier).replace(/_/g, " ")}`;
-    badge.className = "badge " + (score >= 80 ? "badge-priority" : "badge-promising");
+    const isInsufficient = String(profMeta.dataSufficiency || "").toUpperCase() === "INSUFFICIENT_DATA";
+    if (isInsufficient) {
+      badge.innerText = `Insufficient Data · ${score}%`;
+      badge.className = "badge badge-neutral";
+    } else {
+      badge.innerText = `${score}% Match · ${String(tier).replace(/_/g, " ")}`;
+      badge.className = "badge " + (score >= 80 ? "badge-priority" : "badge-promising");
+    }
   }
-// Sync Manual Contact & Stage Editor fields (always start collapsed on profile load)
-    const editPanel = document.getElementById("contactEditPanel");
-    if (editPanel) editPanel.style.display = "none";
 
-    const cleanField = v => {
-      const s = String(v || "").trim();
-      return /^(unknown|unknown@example\.com|n\/a|none|null)$/i.test(s) ? "" : s;
-    };
-    const editNameEl = document.getElementById("editName");
-    const editHandleEl = document.getElementById("editHandle");
-    const editEmailEl = document.getElementById("editEmail");
-    const editPhoneEl = document.getElementById("editPhone");
-    const editStageEl = document.getElementById("editStage");
+  if (typeof renderFeedbackUi_ === "function") renderFeedbackUi_(profMeta);
 
-    if (editNameEl) editNameEl.value = String(data.name || "").trim();
-    if (editHandleEl) editHandleEl.value = cleanField(data.handle);
-    if (editEmailEl) editEmailEl.value = cleanField(data.email);
-    if (editPhoneEl) {
-      const p = cleanField(data.phone);
-      editPhoneEl.value = /^[\s+\-().0]+$/.test(p) ? "" : p;
+  const editPanel = document.getElementById("contactEditPanel");
+  if (editPanel) editPanel.style.display = "none";
+
+  const cleanField = v => {
+    const s = String(v || "").trim();
+    return /^(unknown|unknown@example\.com|n\/a|none|null)$/i.test(s) ? "" : s;
+  };
+  const editNameEl = document.getElementById("editName");
+  const editHandleEl = document.getElementById("editHandle");
+  const editEmailEl = document.getElementById("editEmail");
+  const editPhoneEl = document.getElementById("editPhone");
+  const editStageEl = document.getElementById("editStage");
+  const editDomainEl = document.getElementById("editPrimaryDomain");
+  const editCastEl = document.getElementById("editCastingToggle");
+  const editSecEmEl = document.getElementById("editSecondaryEmails");
+  const editSecHdEl = document.getElementById("editSecondaryHandles");
+  const editSecPhEl = document.getElementById("editSecondaryPhones");
+
+  if (editNameEl) editNameEl.value = String(data.name || "").trim();
+  if (editHandleEl) editHandleEl.value = cleanField(data.handle);
+  if (editEmailEl) editEmailEl.value = cleanField(data.email);
+  if (editPhoneEl) {
+    const p = cleanField(data.phone);
+    editPhoneEl.value = /^[\s+\-().0]+$/.test(p) ? "" : p;
+  }
+  if (editDomainEl) editDomainEl.value = String(window._currentProfileDomain || "GENERAL");
+  if (editCastEl) editCastEl.checked = isCastingLead;
+  if (editSecEmEl) editSecEmEl.value = Array.isArray(profMeta.secondaryEmails) ? profMeta.secondaryEmails.join(", ") : "";
+  if (editSecHdEl) editSecHdEl.value = Array.isArray(profMeta.secondaryHandles) ? profMeta.secondaryHandles.join(", ") : "";
+  if (editSecPhEl) editSecPhEl.value = Array.isArray(profMeta.secondaryPhones) ? profMeta.secondaryPhones.join(", ") : "";
+
+  if (editStageEl) {
+    const st = String(data.engagementStage || "").trim().toUpperCase();
+    const promotedOpt = editStageEl.querySelector('option[value="PROMOTED"]');
+    if (promotedOpt) {
+      promotedOpt.disabled = (st !== "PROMOTED");
+      promotedOpt.innerText = (st === "PROMOTED") ? "PROMOTED" : "PROMOTED (Use ⚡ Push button)";
     }
-    if (editStageEl) {
-      const st = String(data.engagementStage || "").trim().toUpperCase();
-      const promotedOpt = editStageEl.querySelector('option[value="PROMOTED"]');
-      if (promotedOpt) {
-        promotedOpt.disabled = (st !== "PROMOTED");
-        promotedOpt.innerText = (st === "PROMOTED") ? "PROMOTED" : "PROMOTED (Use ⚡ Push button)";
-      }
-      editStageEl.value = ["DISCOVERED", "CALIBRATED", "CONTACTED", "RESPONDED", "PROMOTED", "ARCHIVED"].includes(st) ? st : "";
-    }
-    const promoWsBtn = document.getElementById("btnPromoteWorkspace");
-    if (promoWsBtn) {
-      const isAlreadyPromoted = String(data.engagementStage || data.nurtureStatus || "").trim().toUpperCase() === "PROMOTED";
-      promoWsBtn.disabled = isAlreadyPromoted;
-      promoWsBtn.innerText = isAlreadyPromoted ? "✅ Promoted" : "⚡ Push to Audition Desk";
-      promoWsBtn.classList.toggle("push", !isAlreadyPromoted);
-    }
+    editStageEl.value = ["DISCOVERED", "CALIBRATED", "CONTACTED", "RESPONDED", "PROMOTED", "ARCHIVED"].includes(st) ? st : "";
+  }
+  const promoWsBtn = document.getElementById("btnPromoteWorkspace");
+  if (promoWsBtn) {
+    promoWsBtn.disabled = isAlreadyPromoted;
+    promoWsBtn.innerText = isAlreadyPromoted ? "✅ Promoted" : "⚡ Push to Audition Desk";
+    promoWsBtn.classList.toggle("push", isCastingLead && !isAlreadyPromoted);
+  }
   // 1. Render Discovered Headshots Gallery
   if (typeof renderHeadshotGallery === "function") {
     renderHeadshotGallery(data.imageUrls || [], "resGallery");
@@ -3559,7 +3964,6 @@ window._activeChatScoutId = "";
     let html = "";
     candidates.forEach(c => {
       const score = Number(c.potentialScore ?? c.affinityScore ?? 50);
-      const badgeClass = score >= 80 ? "badge-priority" : "badge-promising";
       const waText = encodeURIComponent(c.draftWhatsapp || "");
       const safeIdAttr = escapeHtml(c.scoutId);
       const domId = safeDomId(c.scoutId);
@@ -3569,6 +3973,7 @@ window._activeChatScoutId = "";
       const domainStr = getCandidateDomain(c);
       const isCasting = Boolean(c.entityMeta && c.entityMeta.isCastingLead) || isPromoted;
       const isInsufficient = Boolean(c.entityMeta && c.entityMeta.dataSufficiency === "INSUFFICIENT_DATA");
+      const badgeClass = isInsufficient ? "badge-neutral" : (score >= 80 ? "badge-priority" : "badge-promising");
       const badgeLabel = isInsufficient ? `Insufficient Data` : `${score}% Match`;
 
       html += `
