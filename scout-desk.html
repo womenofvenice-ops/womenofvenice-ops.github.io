@@ -2047,7 +2047,9 @@ if (typeof refreshArmedI8Banner === "function") {
   let activeWavRecorder = null;
   let isAudioBusy = false; // Prevents race conditions during permission or encoding
   let audioMaxTimer = null;
-
+let audioElapsedTimer = null;
+  let audioRecordStartedAt = 0;
+  
   function teardownWavNodes_() {
     if (!activeWavRecorder) return;
     const w = activeWavRecorder;
@@ -2125,12 +2127,12 @@ if (typeof refreshArmedI8Banner === "function") {
 
   function updateCaptureStatusUI_(audioKb, durationLabel) {
     const statusEl = document.getElementById("captureStatus");
-    const clearBtn = document.getElementById("btnClearMedia");
-    const hasPhoto = Boolean(photoAssetBase64);
-    const hasAudio = Boolean(audioAssetBase64);
-    if (clearBtn) clearBtn.style.display = (hasPhoto || hasAudio) ? "inline-block" : "none";
+    if (typeof renderAttachmentChips_ === "function") renderAttachmentChips_();
     if (!statusEl) return;
 
+    const items = getStep1Attachments_();
+    const hasPhoto = Boolean(photoAssetBase64);
+    const hasAudio = Boolean(audioAssetBase64);
     if (hasPhoto && hasAudio) {
       statusEl.innerText = "📷 Photo + 🎙️ Voice memo ready" + (durationLabel ? " (" + durationLabel + "s)" : "");
     } else if (hasPhoto) {
@@ -2138,6 +2140,8 @@ if (typeof refreshArmedI8Banner === "function") {
     } else if (hasAudio) {
       const kb = audioKb || Math.round(getApproxAssetBytes_(audioAssetBase64) / 1024);
       statusEl.innerText = "🎙️ Voice memo ready (" + kb + " KB" + (durationLabel ? " · " + durationLabel + "s" : "") + ")";
+    } else if (items.length > 0) {
+      statusEl.innerText = `📎 ${items.length} file(s) attached`;
     } else if (intakeMode === "APPEND" && selectedAppendName) {
       statusEl.innerText = "Appending to " + selectedAppendName;
     } else {
@@ -2146,6 +2150,7 @@ if (typeof refreshArmedI8Banner === "function") {
   }
 
   function clearAllMediaAttachments() {
+    window._step1ExtraFiles = [];
     clearPhotoAttachmentUI();
     clearAudioAttachmentUI();
     updateCaptureStatusUI_();
@@ -2156,6 +2161,10 @@ if (typeof refreshArmedI8Banner === "function") {
       clearTimeout(audioMaxTimer);
       audioMaxTimer = null;
     }
+    if (audioElapsedTimer) {
+      clearInterval(audioElapsedTimer);
+      audioElapsedTimer = null;
+    }
     teardownWavNodes_();
     if (activeMediaStream) {
       activeMediaStream.getTracks().forEach(t => t.stop());
@@ -2164,10 +2173,14 @@ if (typeof refreshArmedI8Banner === "function") {
     audioAssetBase64 = null;
     audioMimeType = "audio/wav";
     const micBtn = document.getElementById("micBtn");
+    const timerSpan = document.getElementById("micBtnTimer");
     if (micBtn) {
       micBtn.disabled = false;
       micBtn.classList.remove("recording", "active");
-      micBtn.innerText = "🎙️ Record Voice Note";
+    }
+    if (timerSpan) {
+      timerSpan.innerText = "00:00";
+      timerSpan.style.display = "none";
     }
     const preview = document.getElementById("audioPreview");
     if (preview) {
@@ -2187,12 +2200,12 @@ if (typeof refreshArmedI8Banner === "function") {
   function clearPhotoAttachmentUI() {
     photoAssetBase64 = null;
     photoMimeType = "image/jpeg";
+    window._photoFileName = "";
     const fileIn = document.getElementById("fileInput");
     if (fileIn) fileIn.value = "";
     const photoBtn = document.getElementById("photoBtn");
     if (photoBtn) {
       photoBtn.classList.remove("active");
-      photoBtn.innerText = "📷 Snap Card / Badge";
     }
     updateCaptureStatusUI_();
   }
@@ -2210,12 +2223,20 @@ if (typeof refreshArmedI8Banner === "function") {
       if (statusEl) statusEl.innerText = "Recording too short — try again";
       return;
     }
-    if (recordedBlob.size + getApproxAssetBytes_(photoAssetBase64) > 10 * 1024 * 1024) {
+    const otherBytes = getTotalAttachedBytes_() - getApproxAssetBytes_(audioAssetBase64);
+    if (recordedBlob.size + otherBytes > MAX_RAW_MEDIA_BYTES) {
       isAudioBusy = false;
       clearAudioAttachmentUI();
       if (analyzeBtn) analyzeBtn.disabled = false;
-      if (statusEl) statusEl.innerText = "Recording too large — keep under 10m";
-      alert("Attachment exceeds the 10 MB combined limit. Please record a shorter voice note.");
+      if (statusEl) statusEl.innerText = "Recording too large — keep under 5m";
+      alert("Combined attachments exceed the 7.5 MB limit. Please record a shorter voice note.");
+      return;
+    }
+    if (!audioAssetBase64 && getStep1Attachments_().length >= 3) {
+      isAudioBusy = false;
+      clearAudioAttachmentUI();
+      if (analyzeBtn) analyzeBtn.disabled = false;
+      alert("Maximum 3 attachments per capture.");
       return;
     }
 
@@ -2240,7 +2261,8 @@ if (typeof refreshArmedI8Banner === "function") {
       if (micBtn) {
         micBtn.disabled = false;
         micBtn.classList.add("active");
-        micBtn.innerText = "✅ Voice Memo Attached";
+        const timerSpan = document.getElementById("micBtnTimer");
+        if (timerSpan) timerSpan.style.display = "none";
       }
       updateCaptureStatusUI_(Math.round(recordedBlob.size / 1024), durationLabel);
     } catch (eConv) {
@@ -2263,7 +2285,9 @@ if (typeof refreshArmedI8Banner === "function") {
       if (audioMaxTimer) { clearTimeout(audioMaxTimer); audioMaxTimer = null; }
       isAudioBusy = true;
       micBtn.classList.remove("recording");
-      micBtn.innerText = "⏳ Encoding Audio...";
+      if (audioElapsedTimer) { clearInterval(audioElapsedTimer); audioElapsedTimer = null; }
+      const tSpanA = document.getElementById("micBtnTimer");
+      if (tSpanA) { tSpanA.innerText = "⏳"; tSpanA.style.display = "inline"; }
       micBtn.disabled = true;
       if (analyzeBtn) analyzeBtn.disabled = true;
 
@@ -2289,7 +2313,9 @@ if (typeof refreshArmedI8Banner === "function") {
       if (audioMaxTimer) { clearTimeout(audioMaxTimer); audioMaxTimer = null; }
       isAudioBusy = true;
       micBtn.classList.remove("recording");
-      micBtn.innerText = "⏳ Encoding Audio...";
+      if (audioElapsedTimer) { clearInterval(audioElapsedTimer); audioElapsedTimer = null; }
+      const tSpanB = document.getElementById("micBtnTimer");
+      if (tSpanB) { tSpanB.innerText = "⏳"; tSpanB.style.display = "inline"; }
       micBtn.disabled = true;
       if (analyzeBtn) analyzeBtn.disabled = true;
       mediaRecorder.stop();
@@ -2385,16 +2411,27 @@ if (typeof refreshArmedI8Banner === "function") {
       if (audioMaxTimer) clearTimeout(audioMaxTimer);
       audioMaxTimer = setTimeout(() => {
         if ((activeWavRecorder && !activeWavRecorder.stopped) || (mediaRecorder && mediaRecorder.state === "recording")) {
-          if (typeof showToast === "function") showToast("⏱️ 10-minute voice note limit reached — finalizing.");
+          if (typeof showToast === "function") showToast("⏱️ 5-minute browser limit reached — use i8 for longer sessions.");
           toggleAudioRecording();
         }
-      }, 600000);
+      }, MAX_AUDIO_RECORD_MS);
+
+      audioRecordStartedAt = Date.now();
+      const timerSpan = document.getElementById("micBtnTimer");
+      if (timerSpan) {
+        timerSpan.innerText = "00:00";
+        timerSpan.style.display = "inline";
+      }
+      if (audioElapsedTimer) clearInterval(audioElapsedTimer);
+      audioElapsedTimer = setInterval(() => {
+        const el = document.getElementById("micBtnTimer");
+        if (el) el.innerText = formatMmSs_(Date.now() - audioRecordStartedAt);
+      }, 500);
 
       isAudioBusy = false;
       micBtn.disabled = false;
       micBtn.classList.add("recording");
-      micBtn.innerText = "⏹️ Stop Recording...";
-      if (statusEl) statusEl.innerText = "Recording voice memo (max 10m)...";
+      if (statusEl) statusEl.innerText = "Recording voice memo (max 5m)...";
     } catch (err) {
       clearAudioAttachmentUI();
       isAudioBusy = false;
@@ -2423,7 +2460,7 @@ if (typeof refreshArmedI8Banner === "function") {
       alert("Audio is still finalizing. Please wait a moment.");
       return;
     }
-    const hasAnyMedia = Boolean(photoAssetBase64 || audioAssetBase64);
+    const hasAnyMedia = getStep1Attachments_().length > 0;
     if (!notes && !hasAnyMedia) {
       alert("Please provide an encounter note, business card photo, or voice memo.");
       return;
@@ -2438,22 +2475,12 @@ if (typeof refreshArmedI8Banner === "function") {
     btn.disabled = true;
     btn.innerText = "🧠 Analyzing Craft & Synthesizing Dossier...";
 
-    const targetSector = document.getElementById("targetSector")?.value || selectedSector;
+    const allAtts = getStep1Attachments_();
+    const primaryAsset = allAtts.length > 0 ? allAtts[0].base64Asset : null;
+    const primaryMime = allAtts.length > 0 ? allAtts[0].mimeType : "image/jpeg";
+    const extraAssets = allAtts.slice(1, 3).map(a => ({ base64Asset: a.base64Asset, mimeType: a.mimeType }));
 
-    let primaryAsset = null;
-    let primaryMime = "image/jpeg";
-    const extraAssets = [];
-    if (photoAssetBase64) {
-      primaryAsset = photoAssetBase64;
-      primaryMime = photoMimeType;
-      if (audioAssetBase64) {
-        extraAssets.push({ base64Asset: audioAssetBase64, mimeType: audioMimeType });
-      }
-    } else if (audioAssetBase64) {
-      primaryAsset = audioAssetBase64;
-      primaryMime = audioMimeType;
-    }
-
+    const castingChecked = Boolean(document.getElementById("intakeCastingToggle")?.checked);
     const analysisFocus = (document.getElementById("analysisFocus")?.value || "").trim();
 
     const payload = {
@@ -2462,38 +2489,44 @@ if (typeof refreshArmedI8Banner === "function") {
       targetName: (intakeMode === "APPEND") ? selectedAppendName : "",
       notes: notes,
       analysisFocus: analysisFocus,
-      directedSector: targetSector, // 🛡️ Steers Serper & Gemini to sector
+      directedSector: castingChecked ? "TALENT" : "AUTO_DETECT",
       eventType: (intakeMode === "APPEND")
-        ? (hasAnyMedia ? "MULTIMODAL_APPEND" : "FIELD_OBSERVATION")
-        : (hasAnyMedia ? "MULTIMODAL_CAPTURE" : "INITIAL_INTAKE"),
+        ? (allAtts.length > 0 ? "MULTIMODAL_APPEND" : "FIELD_OBSERVATION")
+        : (allAtts.length > 0 ? "MULTIMODAL_CAPTURE" : "INITIAL_INTAKE"),
       base64Asset: primaryAsset,
       mimeType: primaryMime,
       extraAssets: extraAssets
     };
+    // In NEW mode send explicit boolean; in APPEND mode send only if checked so existing isCastingLead isn't stripped
+    if (intakeMode !== "APPEND" || castingChecked) {
+      payload.isCastingLead = castingChecked;
+    }
 
-    try {
-      // CORS SAFELISTED DISPATCH: text/plain prevents OPTIONS preflight drops in GAS
-      const res = await postScoutApi(payload);
-      if (!res || !res.ok) throw new Error((res && res.error) || "Failed to process candidate.");
-
+    const resetComposerAfterSuccess_ = () => {
       const notesEl = document.getElementById("fieldNotes");
       if (notesEl) notesEl.value = "";
       const focusEl = document.getElementById("analysisFocus");
       if (focusEl) focusEl.value = "";
+      const focusWrap = document.getElementById("analysisFocusWrap");
+      if (focusWrap) focusWrap.style.display = "none";
+      if (typeof updateAnalysisFocusBadge_ === "function") updateAnalysisFocusBadge_();
+      const castCb = document.getElementById("intakeCastingToggle");
+      if (castCb) castCb.checked = false;
       if (intakeMode === "APPEND") setIntakeMode("NEW");
+    };
 
+    try {
+      const res = await postScoutApi(payload);
+      if (!res || !res.ok) throw new Error((res && res.error) || "Failed to process candidate.");
+
+      resetComposerAfterSuccess_();
       renderCandidateProfile(res);
     } catch (err) {
       if (typeof isOfflineTransportError_ === "function" && isOfflineTransportError_(err)) {
         const queuedOk = await savePendingCaptureToIdb_(payload, selectedAppendName || notes.slice(0, 40) || "Media Capture");
         if (queuedOk) {
-          const notesEl = document.getElementById("fieldNotes");
-          if (notesEl) notesEl.value = "";
-          const focusEl = document.getElementById("analysisFocus");
-          if (focusEl) focusEl.value = "";
-          if (intakeMode === "APPEND") setIntakeMode("NEW");
-          if (typeof clearPhotoAttachmentUI === "function") clearPhotoAttachmentUI();
-          if (typeof clearAudioAttachmentUI === "function") clearAudioAttachmentUI();
+          resetComposerAfterSuccess_();
+          clearAllMediaAttachments();
           const statusEl = document.getElementById("captureStatus");
           if (statusEl) statusEl.innerText = "Saved offline — tap Retry when back on 4G";
           await refreshOfflineQueueBanner();
@@ -2749,7 +2782,16 @@ window._activeChatScoutId = "";
 
   // 🛡️ Synchronize Global & Lexical Scopes
   window.currentScoutId = data.scoutId || "";
-  if (data.scoutId && data.scoutId !== window._activeChatScoutId) {
+  const prevActiveSid = window._activeChatScoutId || "";
+  window._currentProfileDomain = String(data.primaryDomain || "GENERAL").trim().toUpperCase();
+  window._currentProfileMeta = (data.entityMeta && typeof data.entityMeta === "object") ? data.entityMeta : {};
+  if (options && options.initialTab) {
+    window._activeWorkspaceTab = options.initialTab;
+  } else if (data.scoutId && data.scoutId !== prevActiveSid) {
+    window._activeWorkspaceTab = "intel";
+  }
+
+  if (data.scoutId && data.scoutId !== prevActiveSid) {
     window._activeChatHistory = [];
     const chatMsgEl = document.getElementById("chatMessages");
     if (chatMsgEl) chatMsgEl.innerHTML = "";
