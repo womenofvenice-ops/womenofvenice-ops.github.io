@@ -2953,8 +2953,7 @@ window._activeChatScoutId = "";
   renderPhase4Insights_(data);
 
   // 🛡️ Reset Media Assets & UI via Hardened Helpers
-  if (typeof clearPhotoAttachmentUI === "function") clearPhotoAttachmentUI();
-  if (typeof clearAudioAttachmentUI === "function") clearAudioAttachmentUI();
+  if (typeof clearAllMediaAttachments === "function") clearAllMediaAttachments();
 
   const statusEl = document.getElementById("captureStatus");
   if (statusEl) statusEl.innerText = "Ready for next capture";
@@ -3125,30 +3124,96 @@ window._activeChatScoutId = "";
     return cachedCandidates.find(c => c && c.scoutId === cleanId) || null;
   }
 
-  function getCandidateSector(c) {
+  function getCandidateDomain(c) {
     if (!c) return "GENERAL";
+    const explicit = String(c.primaryDomain || "").trim().toUpperCase();
+    if (explicit) return explicit;
     let chronicle = c.eventChronicle;
     if (typeof chronicle === "string") {
       try { chronicle = JSON.parse(chronicle); } catch (e) { chronicle = []; }
     }
     if (Array.isArray(chronicle)) {
-        for (let i = chronicle.length - 1; i >= 0; i--) {
-          const dv = String(chronicle[i]?.directedVector || chronicle[i]?.directedSector || "").trim().toUpperCase();
-          if (dv && dv !== "AUTO_DETECT" && dv !== "GENERAL") return dv;
-        }
+      for (let i = chronicle.length - 1; i >= 0; i--) {
+        const dv = String(chronicle[i]?.directedVector || chronicle[i]?.directedSector || "").trim().toUpperCase();
+        if (dv && dv !== "AUTO_DETECT" && dv !== "GENERAL") return dv;
       }
-    let vectors = c.detectedVectors;
-    if (typeof vectors === "string") {
-      try { vectors = JSON.parse(vectors); } catch (e) { vectors = []; }
-    }
-    if (Array.isArray(vectors) && vectors.length > 0) {
-      const joined = vectors.map(v => String(v || "").toUpperCase()).join(" ");
-      if (/PRODUCER|PRODUCTION|FINANCE|DISTRIBUTION/.test(joined)) return "PRODUCER";
-      if (/BRAND|LUXURY|MARKETING|FASHION|COMMERCIAL/.test(joined)) return "BRAND";
-      if (/CREW|CINEMATOGRAPH|DOP|EDITOR|SOUND|GAFFER/.test(joined)) return "CREW";
-      if (/ACTOR|ACTRESS|PERFORMING|TALENT|VOCAL|CINEMA/.test(joined)) return "TALENT";
     }
     return "GENERAL";
+  }
+  function getCandidateSector(c) { return getCandidateDomain(c); }
+
+  function syncCandidateCacheFromProfileRes_(res) {
+    if (!res || !res.scoutId || !Array.isArray(cachedCandidates)) return null;
+    const idx = cachedCandidates.findIndex(c => c && c.scoutId === res.scoutId);
+    if (idx === -1) return null;
+    const c = cachedCandidates[idx];
+    if (res.name) c.fullName = res.name;
+    if (res.handle !== undefined) c.primaryHandle = res.handle;
+    if (res.email !== undefined) c.contactEmail = res.email;
+    if (res.phone !== undefined) c.phoneNumber = res.phone;
+    if (res.dossier !== undefined) {
+      c.livingDossier = res.dossier;
+      c.reconDossier = res.dossier;
+    }
+    if (res.potentialScore != null) {
+      c.potentialScore = res.potentialScore;
+      c.affinityScore = res.potentialScore;
+    }
+    if (res.tier) {
+      c.entityTier = res.tier;
+      c.talentTier = res.tier;
+    }
+    if (res.engagementStage) {
+      c.engagementStage = res.engagementStage;
+      c.nurtureStatus = res.engagementStage;
+    }
+    if (res.drafts) {
+      c.draftWhatsapp = res.drafts.whatsapp || "";
+      c.draftSocialDm = res.drafts.instagram_dm || res.drafts.social_dm || "";
+      c.draftInstagram = c.draftSocialDm;
+      c.draftFormalLetter = res.drafts.email || res.drafts.formal_letter || "";
+      c.draftEmail = c.draftFormalLetter;
+    }
+    if (res.gatewayUrl) c.gatewayUrl = res.gatewayUrl;
+    if (res.screenerOwnerUrl !== undefined) c.screenerOwnerUrl = res.screenerOwnerUrl;
+    if (res.vaultAssetUrl !== undefined) c.vaultAssetUrl = res.vaultAssetUrl;
+    if (Array.isArray(res.vectors)) c.detectedVectors = res.vectors;
+    if (Array.isArray(res.chronicle)) c.eventChronicle = res.chronicle;
+    if (Array.isArray(res.probes)) c.activeProbes = res.probes;
+    if (Array.isArray(res.imageUrls)) c.discoveredImages = res.imageUrls;
+    if (res.primaryDomain) c.primaryDomain = String(res.primaryDomain).trim().toUpperCase();
+    if (res.entityMeta && typeof res.entityMeta === "object") c.entityMeta = res.entityMeta;
+    return c;
+  }
+
+  function renderDynamicPipelineDomainPills_() {
+    const rowEl = document.getElementById("pfSectorRow");
+    if (!rowEl) return;
+
+    const counts = {};
+    (Array.isArray(cachedCandidates) ? cachedCandidates : []).forEach(c => {
+      if (!c || !c.scoutId) return;
+      const dom = getCandidateDomain(c);
+      counts[dom] = (counts[dom] || 0) + 1;
+    });
+
+    const domains = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+    if (pipelineFilterState.sector !== "ALL" && !counts[pipelineFilterState.sector]) {
+      pipelineFilterState.sector = "ALL";
+    }
+
+    const safeEscape = (typeof escapeHtml === "function")
+      ? escapeHtml
+      : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+    let html = `<span class="pf-label">Domain:</span>`;
+    html += `<button type="button" class="pf-pill${pipelineFilterState.sector === "ALL" ? " active" : ""}" data-domain="ALL" onclick="setPipelineFilter('sector', this.dataset.domain, this)">All</button>`;
+    domains.forEach(dom => {
+      const isAct = pipelineFilterState.sector === dom;
+      const label = dom.replace(/_/g, " ");
+      html += `<button type="button" class="pf-pill${isAct ? " active" : ""}" data-domain="${safeEscape(dom)}" onclick="setPipelineFilter('sector', this.dataset.domain, this)">${safeEscape(label)} (${counts[dom]})</button>`;
+    });
+    rowEl.innerHTML = html;
   }
 
   function onPipelineSearchInput(val) {
@@ -3194,8 +3259,9 @@ window._activeChatScoutId = "";
         const haystack = [
           c.scoutId, c.fullName, c.primaryHandle, c.contactEmail,
           c.livingDossier || c.reconDossier, c.encounterContext,
-          Array.isArray(vecs) ? vecs.join(" ") : ""
-        ].join(" ").toLowerCase();
+          getCandidateDomain(c),
+        Array.isArray(vecs) ? vecs.join(" ") : ""
+      ].join(" ").toLowerCase();
         if (!haystack.includes(q)) return false;
       }
       return true;
@@ -3203,6 +3269,7 @@ window._activeChatScoutId = "";
   }
 
   function applyPipelineFilters() {
+    if (typeof renderDynamicPipelineDomainPills_ === "function") renderDynamicPipelineDomainPills_();
     const filtered = getFilteredCandidates();
     const total = Math.max(pipelineTotalCount, cachedCandidates.length);
     const countEl = document.getElementById("pipelineCount");
@@ -3335,17 +3402,22 @@ window._activeChatScoutId = "";
       const isPromoted = String(c.engagementStage || c.nurtureStatus || "").trim().toUpperCase() === "PROMOTED";
       const isArmed = Boolean(typeof deleteArmTimers !== "undefined" && deleteArmTimers[c.scoutId]);
 
+      const domainStr = getCandidateDomain(c);
+      const isCasting = Boolean(c.entityMeta && c.entityMeta.isCastingLead) || isPromoted;
+      const isInsufficient = Boolean(c.entityMeta && c.entityMeta.dataSufficiency === "INSUFFICIENT_DATA");
+      const badgeLabel = isInsufficient ? `Insufficient Data` : `${score}% Match`;
+
       html += `
         <div class="pipeline-card" data-scout-id="${safeIdAttr}">
           <div class="pipeline-header">
             <div>
-              <h3 class="pipeline-name">${escapeHtml(c.fullName)}</h3>
+              <h3 class="pipeline-name">${escapeHtml(c.fullName)}<span class="domain-chip${isCasting ? " casting" : ""}">${escapeHtml(domainStr.replace(/_/g, " "))}${isCasting ? " · 🎭 Casting" : ""}</span></h3>
               <div class="pipeline-meta">
                 ${c.primaryHandle ? escapeHtml(c.primaryHandle) + ' · ' : ''}
                 ${c.contactEmail ? escapeHtml(c.contactEmail) : 'No email recorded'}
               </div>
             </div>
-            <span class="badge ${badgeClass}">${score}% Match</span>
+            <span class="badge ${badgeClass}">${badgeLabel}</span>
           </div>
 
           <div class="pipeline-dossier">${escapeHtml(c.livingDossier || c.reconDossier || c.encounterContext || "No dossier recorded.")}</div>
@@ -3353,10 +3425,10 @@ window._activeChatScoutId = "";
           <div class="pipeline-actions">
             <button class="btn-pill push" id="openBtn_${domId}" data-scout-id="${safeIdAttr}" onclick="openProfileFromPipeline(this.dataset.scoutId)">📂 Open Workspace</button>
             ${c.draftWhatsapp ? `<a class="btn-pill wa" href="https://api.whatsapp.com/send?text=${waText}" target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>` : ''}
-            <button class="btn-pill" data-scout-id="${safeIdAttr}" onclick="copyCandidateLink(this.dataset.scoutId)">🔗 Copy Link</button>
+            ${isCasting ? `<button class="btn-pill" data-scout-id="${safeIdAttr}" onclick="copyCandidateLink(this.dataset.scoutId)">🔗 Copy Audition Link</button>` : ''}
             ${isPromoted
               ? `<button class="btn-pill" id="promoteBtn_${domId}" disabled>✅ Promoted</button>`
-              : `<button class="btn-pill push" id="promoteBtn_${domId}" data-scout-id="${safeIdAttr}" onclick="promoteCandidateById(this.dataset.scoutId)">⚡ Push to Audition Desk</button>`}
+              : `<button class="btn-pill${isCasting ? " push" : ""}" id="promoteBtn_${domId}" data-scout-id="${safeIdAttr}" onclick="promoteCandidateById(this.dataset.scoutId)" title="${isCasting ? "Push Casting Lead to Core Audition Desk" : "Optional: Promote to Core Studio Audition Desk"}">⚡ Push to Audition Desk</button>`}
             <button class="btn-pill push" id="ownerLinkBtn_${domId}" data-scout-id="${safeIdAttr}" style="${/^https?:\/\//i.test(String(c.screenerOwnerUrl || "")) ? "" : "display:none;"}" onclick="copyOwnerScreenerById(this.dataset.scoutId)" title="Private Owner Link (includes ?cid= Owner Mode — send only to this candidate)">🔗 Owner Screener</button>
             <button type="button" class="btn-pill" id="mergeBtn_${domId}" data-scout-id="${safeIdAttr}" onclick="openMergeModal(this.dataset.scoutId)">🔀 Merge</button>
             <button class="btn-pill danger${isArmed ? " armed" : ""}" id="delBtn_${domId}" data-scout-id="${safeIdAttr}" onclick="handleDoubleTapDelete(this.dataset.scoutId)">${isArmed ? "⚠️ Confirm Wipe (4s)" : "🗑️ Wipe"}</button>
@@ -3723,7 +3795,27 @@ function appendToCurrentWorkspaceProfile() {
   // DOUBLE-SAFETY PERMANENT WIPE CONTROLLER
   // ==========================================
   let deleteArmTimers = {};
+function clearOpenWorkspaceIfMatches_(deletedScoutId) {
+    const cleanDel = String(deletedScoutId || "").trim();
+    if (!cleanDel) return;
+    const openId = String(window.currentScoutId || (typeof currentScoutId !== "undefined" ? currentScoutId : "") || "").trim();
+    if (openId !== cleanDel) return;
 
+    window.currentScoutId = "";
+    if (typeof currentScoutId !== "undefined") currentScoutId = "";
+    window._activeChatScoutId = "";
+    window._activeChatHistory = [];
+    window._currentProfileDomain = "GENERAL";
+    window._currentProfileMeta = {};
+    window._activeWorkspaceTab = "intel";
+
+    const rv = document.getElementById("resultsView");
+    if (rv) rv.style.display = "none";
+    const chatMsgEl = document.getElementById("chatMessages");
+    if (chatMsgEl) chatMsgEl.innerHTML = "";
+    const chatFollowEl = document.getElementById("chatFollowUps");
+    if (chatFollowEl) chatFollowEl.innerHTML = "";
+  }
   async function handleDoubleTapDelete(scoutId) {
     const candidate = findCandidateByScoutId(scoutId);
     if (!candidate) return;
@@ -3780,6 +3872,7 @@ function appendToCurrentWorkspaceProfile() {
             .then(() => { if (typeof renderArmedI8Banner_ === "function") renderArmedI8Banner_(null); })
             .catch(() => {});
         }
+        clearOpenWorkspaceIfMatches_(candidate.scoutId);
         showToast(`Permanently wiped ${candidate.fullName} and vault media.`);
       } else {
         throw new Error((data && data.error) || "Server rejected deletion request.");
@@ -3826,16 +3919,18 @@ async function submitCalibration() {
   const originalText = btn.innerText;
   btn.innerText = "⏳ Recalibrating Entity Chronicle...";
 
-  const targetSector = document.getElementById("targetSector")?.value
-    || (typeof selectedSector !== "undefined" ? selectedSector : "GENERAL");
+  const profMeta = (window._currentProfileMeta && typeof window._currentProfileMeta === "object") ? window._currentProfileMeta : {};
+  const profIsCasting = Boolean(profMeta.isCastingLead);
+  const profDomain = String(window._currentProfileDomain || "GENERAL").trim().toUpperCase();
 
-  // 🛡️ Uses intakeCandidate with scoutId to trigger Living Entity Upsert
   const payload = {
     action: "intakeCandidate",
     scoutId: activeScoutId,
     eventType: "DIRECTORIAL_REFLECTION",
     notes: reflectionText,
-    directedSector: targetSector
+    isCastingLead: profIsCasting,
+    primaryDomain: profDomain,
+    directedSector: profIsCasting ? "TALENT" : profDomain
   };
 
   try {
@@ -3843,10 +3938,23 @@ async function submitCalibration() {
     if (!res || !res.ok) throw new Error(res?.error || "Failed to recalibrate profile.");
 
     inputEl.value = "";
-    
-    // 🛡️ Defensively handles both flat and wrapped response structures
+    const profRes = res.candidate || res;
+    if (typeof syncCandidateCacheFromProfileRes_ === "function") {
+      syncCandidateCacheFromProfileRes_(profRes);
+    }
+    if (typeof applyPipelineFilters === "function" && Array.isArray(cachedCandidates) && cachedCandidates.length > 0) {
+      applyPipelineFilters();
+    }
+
+    const backBtn = document.getElementById("btnBackToPipeline");
+    const wasFromPipeline = Boolean(backBtn && backBtn.style.display !== "none");
+
     if (typeof renderCandidateProfile === "function") {
-      renderCandidateProfile(res.candidate || res);
+      renderCandidateProfile(profRes, {
+        preservePipelineCache: true,
+        fromPipeline: wasFromPipeline,
+        skipScroll: true
+      });
     }
     
     if (typeof showToast === "function") {
@@ -4153,50 +4261,32 @@ async function executeProfileMerge() {
       pipelineTotalCount = Math.max(0, pipelineTotalCount - 1);
 
       const prof = (res.profile && res.profile.ok) ? res.profile : null;
-      const pIdx = cachedCandidates.findIndex(c => c && c.scoutId === primaryId);
-      if (pIdx !== -1 && prof) {
-        cachedCandidates[pIdx].fullName = prof.name || cachedCandidates[pIdx].fullName;
-        cachedCandidates[pIdx].primaryHandle = prof.handle ?? cachedCandidates[pIdx].primaryHandle;
-        cachedCandidates[pIdx].contactEmail = prof.email ?? cachedCandidates[pIdx].contactEmail;
-        cachedCandidates[pIdx].phoneNumber = prof.phone ?? cachedCandidates[pIdx].phoneNumber;
-        cachedCandidates[pIdx].livingDossier = prof.dossier || cachedCandidates[pIdx].livingDossier;
-        cachedCandidates[pIdx].reconDossier = prof.dossier || cachedCandidates[pIdx].reconDossier;
-        if (prof.potentialScore != null) {
-          cachedCandidates[pIdx].potentialScore = prof.potentialScore;
-          cachedCandidates[pIdx].affinityScore = prof.potentialScore;
-        }
-        if (prof.tier) {
-          cachedCandidates[pIdx].entityTier = prof.tier;
-          cachedCandidates[pIdx].talentTier = prof.tier;
-        }
-        if (prof.engagementStage) {
-          cachedCandidates[pIdx].engagementStage = prof.engagementStage;
-          cachedCandidates[pIdx].nurtureStatus = prof.engagementStage;
-        }
-        if (prof.drafts) {
-          cachedCandidates[pIdx].draftWhatsapp = prof.drafts.whatsapp || "";
-          cachedCandidates[pIdx].draftSocialDm = prof.drafts.instagram_dm || "";
-          cachedCandidates[pIdx].draftInstagram = prof.drafts.instagram_dm || "";
-          cachedCandidates[pIdx].draftFormalLetter = prof.drafts.email || "";
-          cachedCandidates[pIdx].draftEmail = prof.drafts.email || "";
-        }
-        if (prof.gatewayUrl) cachedCandidates[pIdx].gatewayUrl = prof.gatewayUrl;
-        if (prof.screenerOwnerUrl !== undefined) cachedCandidates[pIdx].screenerOwnerUrl = prof.screenerOwnerUrl;
-        if (prof.vaultAssetUrl) cachedCandidates[pIdx].vaultAssetUrl = prof.vaultAssetUrl;
-        if (Array.isArray(prof.vectors)) cachedCandidates[pIdx].detectedVectors = prof.vectors;
-        if (Array.isArray(prof.chronicle)) cachedCandidates[pIdx].eventChronicle = prof.chronicle;
-        if (Array.isArray(prof.probes)) cachedCandidates[pIdx].activeProbes = prof.probes;
-        if (Array.isArray(prof.imageUrls)) cachedCandidates[pIdx].discoveredImages = prof.imageUrls;
+      if (prof && typeof syncCandidateCacheFromProfileRes_ === "function") {
+        syncCandidateCacheFromProfileRes_(prof);
       }
 
       if (typeof applyPipelineFilters === "function") {
         applyPipelineFilters();
       }
     }
-if (window._armedSessionScoutId === duplicateId) {
+
+    if (window._armedSessionScoutId === duplicateId) {
       postScoutApi({ action: "armScoutSession", disarm: true })
         .then(() => { if (typeof renderArmedI8Banner_ === "function") renderArmedI8Banner_(null); })
         .catch(() => {});
+    }
+    if (typeof clearOpenWorkspaceIfMatches_ === "function") {
+      clearOpenWorkspaceIfMatches_(duplicateId);
+    }
+    const openWsId = String(window.currentScoutId || (typeof currentScoutId !== "undefined" ? currentScoutId : "") || "").trim();
+    const mergedProf = (res.profile && res.profile.ok) ? res.profile : null;
+    if (openWsId === primaryId && mergedProf && typeof renderCandidateProfile === "function") {
+      const backBtnM = document.getElementById("btnBackToPipeline");
+      renderCandidateProfile(mergedProf, {
+        preservePipelineCache: true,
+        fromPipeline: Boolean(backBtnM && backBtnM.style.display !== "none"),
+        skipScroll: true
+      });
     }
     closeMergeModal();
     if (typeof showToast === "function") {
