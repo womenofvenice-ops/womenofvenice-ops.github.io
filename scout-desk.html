@@ -2265,7 +2265,12 @@ const deepScoutId = (new URLSearchParams(window.location.search).get("scoutId") 
 if (typeof refreshArmedI8Banner === "function") {
       refreshArmedI8Banner();
     }
-    setTimeout(() => { fetchPipeline(true); }, 500);
+    setTimeout(async () => {
+      const okPipe = await fetchPipeline(true);
+      if (okPipe && typeof fetchActionQueue === "function") {
+        fetchActionQueue(true);
+      }
+    }, 500);
   });
 
   function openSettings(errorMsg = "", preserveInputs = false) {
@@ -2313,7 +2318,11 @@ if (typeof refreshArmedI8Banner === "function") {
 
     closeSettings();
     showToast("Configuration saved & verified.");
-    if (typeof fetchPipeline === "function") fetchPipeline(true);
+    if (typeof fetchPipeline === "function") {
+      Promise.resolve(fetchPipeline(true)).then(okPipe => {
+        if (okPipe && typeof fetchActionQueue === "function") fetchActionQueue(true);
+      });
+    }
     const pendingDeepId = (new URLSearchParams(window.location.search).get("scoutId") || "").trim().toUpperCase();
     if (/^SCT_[A-Z0-9]{4,20}$/.test(pendingDeepId) && !window.currentScoutId && typeof openDeepLinkedScoutProfile_ === "function") {
       openDeepLinkedScoutProfile_(pendingDeepId);
@@ -3227,6 +3236,9 @@ window._activeChatScoutId = "";
         renderPhase4Insights_({ scoutId: reqScoutId, chronicle: res.chronicle, entityMeta: res.entityMeta });
       }
       updateWorkspaceTabBadges_({ chronicle: res.chronicle, entityMeta: res.entityMeta });
+      if (typeof syncActionQueueAfterCommitment_ === "function") {
+        syncActionQueueAfterCommitment_(reqScoutId, eventId, commitIdx, nextStatus);
+      }
       if (typeof showToast === "function") showToast(nextDone ? "✅ Commitment marked Done!" : "↩️ Commitment reopened.");
     } catch (err) {
       checkboxEl.checked = !nextDone;
@@ -4046,11 +4058,11 @@ const claimsBox = document.getElementById("resClaimsBox");
   }
   async function fetchPipeline(forceRefresh = false, appendMode = false) {
     const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
-    if (!webAppUrl || isFetchingPipeline) return;
+    if (!webAppUrl || isFetchingPipeline) return false;
 
     if (!forceRefresh && !appendMode && cachedCandidates.length > 0) {
       applyPipelineFilters();
-      return;
+      return true;
     }
 
     const container = document.getElementById("pipelineFeedContainer");
@@ -4091,12 +4103,14 @@ const claimsBox = document.getElementById("resClaimsBox");
       if (typeof refreshMentionedEntitiesLinks_ === "function") {
         refreshMentionedEntitiesLinks_();
       }
+    return true;
     } catch (err) {
       if (!appendMode && container) {
-          container.innerHTML = `<div style="text-align: center; padding: 20px; color: var(--red);">Error loading feed: ${escapeHtml(err.message || err)}</div>`;
-        } else {
+        container.innerHTML = `<div style="text-align: center; padding: 20px; color: var(--red);">Error loading feed: ${escapeHtml(err.message || err)}</div>`;
+      } else {
         alert("⚠️ Could not load more candidates: " + err.message);
       }
+      return false;
     } finally {
       isFetchingPipeline = false;
       if (loadMoreBtn) {
@@ -4614,6 +4628,7 @@ function clearOpenWorkspaceIfMatches_(deletedScoutId) {
             .catch(() => {});
         }
         clearOpenWorkspaceIfMatches_(candidate.scoutId);
+        if (window._actionsLoadedOnce && typeof fetchActionQueue === "function") fetchActionQueue(true);
         showToast(`Permanently wiped ${candidate.fullName} and vault media.`);
       } else {
         throw new Error((data && data.error) || "Server rejected deletion request.");
@@ -5335,6 +5350,285 @@ if (window._activeChatScoutId === reqScoutId && Array.isArray(res.chronicle)) {
       btnEl.disabled = false;
       btnEl.innerText = origText;
     }
+  }
+}
+  // ==========================================
+// ✅ PHASE 5B-3: GLOBAL ACTIONS & ASK NETWORK
+// ==========================================
+let cachedActionQueue = { openCommitments: [], followUpNudges: [], queueReviewItems: [] };
+let isFetchingActions = false;
+window._actionsLoadedOnce = false;
+
+function updateActionsCountBadge_() {
+  const cLen = Array.isArray(cachedActionQueue.openCommitments) ? cachedActionQueue.openCommitments.length : 0;
+  const nLen = Array.isArray(cachedActionQueue.followUpNudges) ? cachedActionQueue.followUpNudges.length : 0;
+  const rLen = Array.isArray(cachedActionQueue.queueReviewItems) ? cachedActionQueue.queueReviewItems.length : 0;
+
+  const totalEl = document.getElementById("actionsCount");
+  const cEl = document.getElementById("actionsCommitCount");
+  const nEl = document.getElementById("actionsNudgeCount");
+  const rEl = document.getElementById("actionsReviewCount");
+
+  if (totalEl) totalEl.innerText = String(cLen + nLen + rLen);
+  if (cEl) cEl.innerText = String(cLen);
+  if (nEl) nEl.innerText = String(nLen);
+  if (rEl) rEl.innerText = String(rLen);
+}
+
+function renderActionQueue_() {
+  updateActionsCountBadge_();
+
+  const safeEscape = (typeof escapeHtml === "function")
+    ? escapeHtml
+    : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+  const commitEl = document.getElementById("actionsCommitList");
+  const nudgeEl = document.getElementById("actionsNudgeList");
+  const revCard = document.getElementById("actionsReviewCard");
+  const revEl = document.getElementById("actionsReviewList");
+
+  const commits = Array.isArray(cachedActionQueue.openCommitments) ? cachedActionQueue.openCommitments : [];
+  const nudges = Array.isArray(cachedActionQueue.followUpNudges) ? cachedActionQueue.followUpNudges : [];
+  const reviews = Array.isArray(cachedActionQueue.queueReviewItems) ? cachedActionQueue.queueReviewItems : [];
+
+  if (commitEl) {
+    if (!commits.length) {
+      commitEl.innerHTML = `<div style="color: var(--text-muted); font-size: 0.84rem;">No open commitments across active contacts.</div>`;
+    } else {
+      commitEl.innerHTML = commits.map(cm => {
+        const disabledAttr = !cm.eventId ? 'disabled title="Legacy commitment missing eventId"' : "";
+        const sidEsc = safeEscape(cm.scoutId || "");
+        return `
+          <div class="action-row-item">
+            <label class="commit-item" style="flex: 1; min-width: 200px; padding: 0; border-bottom: none;">
+              <input type="checkbox" data-scout-id="${sidEsc}" data-event-id="${safeEscape(cm.eventId || "")}" data-commit-idx="${Number(cm.commitIdx || 0)}" ${disabledAttr} onchange="toggleActionQueueCommitment(this)">
+              <span><b>${safeEscape(cm.fullName || cm.name || "Contact")}</b> <span style="color: var(--gold);">[${safeEscape(cm.owner || "Team")}]</span>: ${safeEscape(cm.action || "")}${cm.due_hint ? ` <em style="color: var(--gold);">(${safeEscape(cm.due_hint)})</em>` : ""}</span>
+            </label>
+            <button type="button" class="btn-pill push" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true, initialTab: 'act' })">📂 Open</button>
+          </div>
+        `;
+      }).join("");
+    }
+  }
+
+  if (nudgeEl) {
+    if (!nudges.length) {
+      nudgeEl.innerHTML = `<div style="color: var(--text-muted); font-size: 0.84rem;">No replies or cooling contacts needing attention right now.</div>`;
+    } else {
+      nudgeEl.innerHTML = nudges.map(nd => {
+        const sidEsc = safeEscape(nd.scoutId || "");
+        const nType = String(nd.nudgeType || "COOLING_14D");
+        const safeTypeCls = (nType === "NEEDS_REPLY" || nType === "AWAITING_REPLY_5D") ? nType : "COOLING_14D";
+        const nLabel = nType === "NEEDS_REPLY" ? "NEEDS REPLY" : (nType === "AWAITING_REPLY_5D" ? "AWAITING REPLY" : "COOLING");
+        return `
+          <div class="action-row-item">
+            <div style="flex: 1; min-width: 200px;">
+              <div><span class="nudge-pill ${safeTypeCls}">${nLabel}</span><strong>${safeEscape(nd.fullName || nd.name || "Contact")}</strong> <span class="domain-chip">${safeEscape(String(nd.primaryDomain || "GENERAL").replace(/_/g, " "))}</span></div>
+              <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px;">${safeEscape(nd.summary || "")}</div>
+            </div>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button type="button" class="btn-pill" data-scout-id="${sidEsc}" onclick="snoozeActionNudge(this.dataset.scoutId, this)">💤 Snooze 7d</button>
+              <button type="button" class="btn-pill push" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true, initialTab: 'act' })">📂 Open</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+  }
+
+  if (revCard && revEl) {
+    const validReviews = reviews.filter(it => it && /^https?:\/\//i.test(String(it.url || "").trim()));
+    if (!validReviews.length) {
+      revEl.innerHTML = "";
+      revCard.style.display = "none";
+    } else {
+      revEl.innerHTML = validReviews.map(it => `
+        <div class="action-row-item">
+          <div style="font-size: 0.82rem;">📄 <strong>${safeEscape(it.name || "Audio File")}</strong></div>
+          <a class="btn-pill push" href="${safeEscape(String(it.url).trim())}" target="_blank" rel="noopener noreferrer">🔗 Open in Drive</a>
+        </div>
+      `).join("");
+      revCard.style.display = "block";
+    }
+  }
+}
+
+async function fetchActionQueue(forceRefresh = false) {
+  const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
+  if (!webAppUrl || isFetchingActions) return false;
+  if (!forceRefresh && window._actionsLoadedOnce) {
+    renderActionQueue_();
+    return true;
+  }
+
+  const refreshBtn = document.getElementById("btnRefreshActions");
+  if (refreshBtn) { refreshBtn.disabled = true; refreshBtn.innerText = "⏳ Refreshing..."; }
+
+  isFetchingActions = true;
+  try {
+    const res = await postScoutApi({ action: "listActionQueue" });
+    if (!res || !res.ok) throw new Error((res && res.error) || "Failed to load actions.");
+
+    cachedActionQueue = {
+      openCommitments: Array.isArray(res.openCommitments) ? res.openCommitments : [],
+      followUpNudges: Array.isArray(res.followUpNudges) ? res.followUpNudges : [],
+      queueReviewItems: Array.isArray(res.queueReviewItems) ? res.queueReviewItems : []
+    };
+    window._actionsLoadedOnce = true;
+    renderActionQueue_();
+    return true;
+  } catch (err) {
+    const commitEl = document.getElementById("actionsCommitList");
+    if (commitEl && !window._actionsLoadedOnce) {
+      commitEl.innerHTML = `<div style="color: var(--red); font-size: 0.84rem;">Error loading actions: ${escapeHtml(err && err.message ? err.message : err)}</div>`;
+    }
+    return false;
+  } finally {
+    isFetchingActions = false;
+    if (refreshBtn) { refreshBtn.disabled = false; refreshBtn.innerText = "🔄 Refresh"; }
+  }
+}
+
+function syncActionQueueAfterCommitment_(scoutId, eventId, commitIdx, newStatus) {
+  if (!window._actionsLoadedOnce || !Array.isArray(cachedActionQueue.openCommitments)) return;
+  if (String(newStatus).toUpperCase() === "DONE") {
+    cachedActionQueue.openCommitments = cachedActionQueue.openCommitments.filter(c => !(c && c.scoutId === scoutId && c.eventId === eventId && Number(c.commitIdx) === Number(commitIdx)));
+    renderActionQueue_();
+  } else {
+    fetchActionQueue(true);
+  }
+}
+
+async function toggleActionQueueCommitment(checkboxEl) {
+  if (!checkboxEl || checkboxEl.disabled) return;
+  const reqScoutId = String(checkboxEl.dataset.scoutId || "").trim();
+  const eventId = String(checkboxEl.dataset.eventId || "").trim();
+  const commitIdx = Number(checkboxEl.dataset.commitIdx);
+  if (!reqScoutId || !eventId || isNaN(commitIdx) || commitIdx < 0) return;
+
+  const nextDone = Boolean(checkboxEl.checked);
+  const nextStatus = nextDone ? "DONE" : "OPEN";
+  const rowEl = checkboxEl.closest(".action-row-item");
+  const prevSnapshot = cachedActionQueue.openCommitments.slice();
+
+  checkboxEl.disabled = true;
+  if (rowEl) rowEl.style.opacity = "0.55";
+
+  try {
+    const res = await postScoutApi({
+      action: "updateCommitmentStatus",
+      scoutId: reqScoutId,
+      eventId: eventId,
+      commitIdx: commitIdx,
+      status: nextStatus
+    });
+    if (!res || !res.ok) throw new Error((res && res.error) || "Failed to update commitment.");
+
+    if (nextStatus === "DONE") {
+      cachedActionQueue.openCommitments = cachedActionQueue.openCommitments.filter(c => !(c && c.scoutId === reqScoutId && c.eventId === eventId && Number(c.commitIdx) === commitIdx));
+    }
+    renderActionQueue_();
+
+    if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(res);
+    if (window.currentScoutId === reqScoutId) {
+      if (res.entityMeta) window._currentProfileMeta = res.entityMeta;
+      if (Array.isArray(res.chronicle)) {
+        renderChronicleList_(res.chronicle);
+        renderPhase4Insights_({ scoutId: reqScoutId, chronicle: res.chronicle, entityMeta: res.entityMeta });
+      }
+      updateWorkspaceTabBadges_({ chronicle: res.chronicle, entityMeta: res.entityMeta });
+    }
+    if (typeof showToast === "function") showToast("✅ Commitment marked Done!");
+  } catch (err) {
+    cachedActionQueue.openCommitments = prevSnapshot;
+    checkboxEl.checked = !nextDone;
+    if (rowEl) rowEl.style.opacity = "1";
+    updateActionsCountBadge_();
+    alert("⚠️ Commitment notice: " + (err && err.message ? err.message : err));
+  } finally {
+    checkboxEl.disabled = false;
+  }
+}
+
+async function snoozeActionNudge(scoutId, btnEl) {
+  const reqScoutId = String(scoutId || "").trim();
+  if (!reqScoutId || (btnEl && btnEl.disabled)) return;
+
+  const origText = btnEl ? btnEl.innerText : "💤 Snooze 7d";
+  if (btnEl) { btnEl.disabled = true; btnEl.innerText = "⏳..."; }
+
+  try {
+    const res = await postScoutApi({ action: "snoozeScoutAction", scoutId: reqScoutId, days: 7 });
+    if (!res || !res.ok) throw new Error((res && res.error) || "Failed to snooze.");
+
+    cachedActionQueue.followUpNudges = (cachedActionQueue.followUpNudges || []).filter(n => n && n.scoutId !== reqScoutId);
+    renderActionQueue_();
+
+    if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(res);
+    if (window.currentScoutId === reqScoutId && res.entityMeta) {
+      window._currentProfileMeta = res.entityMeta;
+    }
+    if (typeof showToast === "function") showToast("💤 Snoozed for 7 days.");
+  } catch (err) {
+    alert("⚠️ Snooze notice: " + (err && err.message ? err.message : err));
+    if (btnEl) { btnEl.disabled = false; btnEl.innerText = origText; }
+  }
+}
+
+async function askNetworkScouts() {
+  const btn = document.getElementById("btnAskNetwork");
+  const inputEl = document.getElementById("networkQueryInput");
+  const resultEl = document.getElementById("networkAskResult");
+  if (!btn || btn.disabled || !inputEl || !resultEl) return;
+
+  const question = String(inputEl.value || "").trim();
+  if (!question) {
+    alert("Enter a question to search across your contact network.");
+    inputEl.focus();
+    return;
+  }
+
+  const safeEscape = (typeof escapeHtml === "function")
+    ? escapeHtml
+    : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+  btn.disabled = true;
+  const orig = btn.innerText;
+  btn.innerText = "⏳ Searching...";
+
+  try {
+    const res = await postScoutApi({ action: "queryAllScouts", question: question });
+    if (!res || !res.ok) throw new Error((res && res.error) || "Network search failed.");
+
+    const matched = Array.isArray(res.matchedProfiles) ? res.matchedProfiles : [];
+    const cardsHtml = matched.length
+      ? `<div class="network-match-grid">${matched.map(p => {
+          const pName = p.name || p.fullName || "Contact";
+          const pScore = p.potentialScore ?? 50;
+          const pDom = String(p.primaryDomain || "GENERAL").replace(/_/g, " ");
+          return `
+            <button type="button" class="network-match-card" data-scout-id="${safeEscape(p.scoutId)}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true })">
+              <div style="flex: 1; min-width: 180px;">
+                <div><strong>${safeEscape(pName)}</strong> <span class="domain-chip">${safeEscape(pDom)}</span></div>
+                <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px;">${safeEscape(p.reason || "")}</div>
+              </div>
+              <span class="badge ${pScore >= 80 ? "badge-priority" : "badge-promising"}" style="font-size: 0.72rem; padding: 3px 8px;">${safeEscape(pScore)}% · ${safeEscape(p.engagementStage || "")}</span>
+            </button>
+          `;
+        }).join("")}</div>`
+      : "";
+
+    resultEl.innerHTML =
+      `<div class="network-answer">${safeEscape(res.answer || "No matching contacts found.")}</div>` +
+      `<div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 6px;">Scanned ${Number(res.totalScanned || 0)} contacts (shortlisted ${Number(res.candidatesPassed || 0)}).</div>` +
+      cardsHtml;
+    resultEl.style.display = "block";
+  } catch (err) {
+    resultEl.innerHTML = `<div class="network-answer" style="border-left-color: var(--red); color: #ffb4ab;">⚠️ ${safeEscape(err && err.message ? err.message : err)}</div>`;
+    resultEl.style.display = "block";
+  } finally {
+    btn.disabled = false;
+    btn.innerText = orig;
   }
 }
 </script>
