@@ -3520,7 +3520,46 @@ window._activeChatScoutId = "";
   // 5. Render Cumulative Interaction Chronicle (Newest First)
   renderChronicleList_(data.chronicle || []);
   renderPhase4Insights_(data);
+const claimsBox = document.getElementById("resClaimsBox");
+  const claimsList = document.getElementById("resClaimsList");
+  if (claimsBox && claimsList) {
+    const claims = Array.isArray(profMeta.claimsToVerify) ? profMeta.claimsToVerify : [];
+    if (claims.length > 0) {
+      claimsList.innerHTML = claims.map(cl => {
+        const st = String((cl && cl.status) || "UNVERIFIED").toUpperCase();
+        const stCls = (st === "CONTRADICTION" || st === "CORROBORATED") ? st : "UNVERIFIED";
+        return `<div class="claim-row"><span class="claim-status ${stCls}">${safeEscape(st)}</span><b>${safeEscape(cl.claim || "")}</b>${cl.note ? ` — ${safeEscape(cl.note)}` : ""}</div>`;
+      }).join("");
+      claimsBox.style.display = "block";
+    } else {
+      claimsList.innerHTML = "";
+      claimsBox.style.display = "none";
+    }
+  }
 
+  const srcBox = document.getElementById("resSourcesBox");
+  const srcList = document.getElementById("resSourcesList");
+  const srcAudit = document.getElementById("resSourcesAudit");
+  if (srcBox && srcList) {
+    const rawSrcs = Array.isArray(profMeta.sourceLinks) ? profMeta.sourceLinks : [];
+    const validSrcs = rawSrcs.filter(s => s && /^https?:\/\//i.test(String(s.url || "").trim()));
+    const auditStr = String(profMeta.searchAuditStatus || "").trim();
+    if (srcAudit) srcAudit.innerText = auditStr ? `Search Audit: ${auditStr}` : "";
+    if (validSrcs.length > 0) {
+      srcList.innerHTML = validSrcs.map(s => `<a class="btn-pill" href="${safeEscape(String(s.url).trim())}" target="_blank" rel="noopener noreferrer">🌐 ${safeEscape(String(s.title || s.url).slice(0, 48))}</a>`).join("");
+      srcBox.style.display = "block";
+    } else if (auditStr && auditStr !== "SKIPPED") {
+      srcList.innerHTML = `<span style="font-size:0.78rem;color:var(--text-muted);">No public web links matched (${safeEscape(auditStr)}).</span>`;
+      srcBox.style.display = "block";
+    } else {
+      srcList.innerHTML = "";
+      srcBox.style.display = "none";
+    }
+  }
+
+  updateWorkspaceTabBadges_({ chronicle: data.chronicle || [], entityMeta: profMeta });
+  applyWorkspaceTabUi_();
+    
   // 🛡️ Reset Media Assets & UI via Hardened Helpers
   if (typeof clearAllMediaAttachments === "function") clearAllMediaAttachments();
 
@@ -3656,6 +3695,10 @@ window._activeChatScoutId = "";
         cached.engagementStage = "CONTACTED";
         cached.nurtureStatus = "CONTACTED";
         cached.screenerOwnerUrl = "";
+      }
+      if (res.entityMeta && typeof res.entityMeta === "object") {
+        window._currentProfileMeta = res.entityMeta;
+        if (cached) cached.entityMeta = res.entityMeta;
       }
       if (typeof applyPipelineFilters === "function" && Array.isArray(cachedCandidates) && cachedCandidates.length > 0) {
         applyPipelineFilters();
@@ -4011,7 +4054,8 @@ window._activeChatScoutId = "";
 
   async function openProfileFromPipeline(scoutId) {
     const c = findCandidateByScoutId(scoutId);
-    if (!c || !c.scoutId) return;
+    const targetSid = String((c && c.scoutId) || scoutId || "").trim();
+    if (!targetSid || targetSid.indexOf("SCT_") !== 0) return;
 
     const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
     if (!webAppUrl) {
@@ -4019,7 +4063,7 @@ window._activeChatScoutId = "";
       return;
     }
 
-    const domId = safeDomId(c.scoutId);
+    const domId = safeDomId(targetSid);
     const btn = document.getElementById(`openBtn_${domId}`);
     if (btn) {
       if (btn.disabled) return;
@@ -4028,17 +4072,19 @@ window._activeChatScoutId = "";
     }
 
     try {
-      const res = await postScoutApi({ action: "getScoutProfile", scoutId: c.scoutId });
+      const res = await postScoutApi({ action: "getScoutProfile", scoutId: targetSid });
       if (!res || !res.ok) throw new Error(res?.error || "Failed to load profile.");
 
-      if (res.screenerOwnerUrl) {
-        c.screenerOwnerUrl = res.screenerOwnerUrl;
-        if (/^https?:\/\//i.test(String(res.screenerOwnerUrl))) {
-          const cardOwnerBtn = document.getElementById(`ownerLinkBtn_${domId}`);
-          if (cardOwnerBtn) cardOwnerBtn.style.display = "inline-flex";
+      if (c) {
+        if (res.screenerOwnerUrl) {
+          c.screenerOwnerUrl = res.screenerOwnerUrl;
+          if (/^https?:\/\//i.test(String(res.screenerOwnerUrl))) {
+            const cardOwnerBtn = document.getElementById(`ownerLinkBtn_${domId}`);
+            if (cardOwnerBtn) cardOwnerBtn.style.display = "inline-flex";
+          }
         }
+        if (res.engagementStage) c.engagementStage = res.engagementStage;
       }
-      if (res.engagementStage) c.engagementStage = res.engagementStage;
 
       switchView("intake");
       renderCandidateProfile(res, { preservePipelineCache: true, fromPipeline: true });
@@ -4099,13 +4145,25 @@ function appendToCurrentWorkspaceProfile() {
       return;
     }
 
+    const rawDomain = (document.getElementById("editPrimaryDomain")?.value || "").trim().toUpperCase().replace(/[^A-Z0-9_]/g, "_");
+    const primaryDomain = rawDomain || "GENERAL";
+    const isCastingLead = Boolean(document.getElementById("editCastingToggle")?.checked);
+    const secondaryEmails = (document.getElementById("editSecondaryEmails")?.value || "").trim();
+    const secondaryHandles = (document.getElementById("editSecondaryHandles")?.value || "").trim();
+    const secondaryPhones = (document.getElementById("editSecondaryPhones")?.value || "").trim();
+
     const payload = {
       action: "updateScoutProfile",
       scoutId: activeScoutId,
       name: name,
       handle: handle,
       email: email,
-      phone: phone
+      phone: phone,
+      primaryDomain: primaryDomain,
+      isCastingLead: isCastingLead,
+      secondaryEmails: secondaryEmails,
+      secondaryHandles: secondaryHandles,
+      secondaryPhones: secondaryPhones
     };
     if (stageVal) payload.engagementStage = stageVal;
 
@@ -4123,24 +4181,12 @@ function appendToCurrentWorkspaceProfile() {
         currentScreenerOwnerUrl = nextOwnerUrl;
       }
 
-      // Sync Pipeline cache & live filtered cards in-place
-      if (Array.isArray(cachedCandidates)) {
-        const idx = cachedCandidates.findIndex(c => c && c.scoutId === activeScoutId);
-        if (idx !== -1) {
-          cachedCandidates[idx].fullName = res.name || name;
-          cachedCandidates[idx].primaryHandle = res.handle ?? handle;
-          cachedCandidates[idx].contactEmail = res.email ?? email;
-          if (res.engagementStage) {
-            cachedCandidates[idx].engagementStage = res.engagementStage;
-            cachedCandidates[idx].nurtureStatus = res.engagementStage;
-          }
-          cachedCandidates[idx].screenerOwnerUrl = nextOwnerUrl;
-        }
-        if (typeof applyPipelineFilters === "function" && cachedCandidates.length > 0) {
-          applyPipelineFilters();
-        }
+      if (typeof syncCandidateCacheFromProfileRes_ === "function") {
+        syncCandidateCacheFromProfileRes_(res);
       }
-
+      if (typeof applyPipelineFilters === "function" && Array.isArray(cachedCandidates) && cachedCandidates.length > 0) {
+        applyPipelineFilters();
+      }
       const backBtn = document.getElementById("btnBackToPipeline");
       const wasFromPipeline = Boolean(backBtn && backBtn.style.display !== "none");
 
@@ -4384,6 +4430,12 @@ function clearOpenWorkspaceIfMatches_(deletedScoutId) {
     if (chatMsgEl) chatMsgEl.innerHTML = "";
     const chatFollowEl = document.getElementById("chatFollowUps");
     if (chatFollowEl) chatFollowEl.innerHTML = "";
+  const briefBox = document.getElementById("preMeetingBriefBox");
+    if (briefBox) briefBox.style.display = "none";
+    const briefContent = document.getElementById("preMeetingBriefContent");
+    if (briefContent) briefContent.innerHTML = "";
+    if (typeof toggleFeedbackWhyBox === "function") toggleFeedbackWhyBox(false);
+    if (typeof renderFeedbackUi_ === "function") renderFeedbackUi_({});
   }
   async function handleDoubleTapDelete(scoutId) {
     const candidate = findCandidateByScoutId(scoutId);
@@ -5141,7 +5193,11 @@ async function pinChatInsight(noteText, btnEl) {
       if (typeof renderChronicleList_ === "function") renderChronicleList_(res.chronicle);
       if (typeof renderPhase4Insights_ === "function") renderPhase4Insights_({ scoutId: reqScoutId, chronicle: res.chronicle });
     }
-
+if (window._activeChatScoutId === reqScoutId && Array.isArray(res.chronicle)) {
+      if (typeof updateWorkspaceTabBadges_ === "function") {
+        updateWorkspaceTabBadges_({ chronicle: res.chronicle, entityMeta: window._currentProfileMeta });
+      }
+    }
     const cached = (typeof findCandidateByScoutId === "function") ? findCandidateByScoutId(reqScoutId) : null;
     if (cached && Array.isArray(res.chronicle)) {
       cached.eventChronicle = res.chronicle;
