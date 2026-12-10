@@ -1219,6 +1219,91 @@
       font-size: 0.68rem;
       font-weight: 700;
     }
+    /* Phase 5B-3: 3-Way Mode Switcher, Actions Command Tab & Ask Network */
+    .mode-switcher .mode-btn {
+      padding: 10px 6px;
+      font-size: 0.76rem;
+      white-space: nowrap;
+    }
+    .network-ask-box {
+      background: var(--bg-surface);
+      border: 1px solid rgba(197, 160, 89, 0.35);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .network-ask-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .network-ask-row input {
+      flex: 1;
+      min-width: 200px;
+      margin-bottom: 0;
+    }
+    .network-answer {
+      background: var(--bg-surface-elevated);
+      border-left: 3px solid var(--gold);
+      border-radius: 0 8px 8px 0;
+      padding: 12px 14px;
+      font-size: 0.85rem;
+      line-height: 1.55;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      margin-top: 12px;
+    }
+    .network-match-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .network-match-card {
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+      color: var(--text-main);
+    }
+    .network-match-card:hover { border-color: var(--gold); }
+    .action-section-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .action-row-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      flex-wrap: wrap;
+    }
+    .action-row-item:last-child { border-bottom: none; }
+    .nudge-pill {
+      display: inline-block;
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 4px;
+      letter-spacing: 0.4px;
+      margin-right: 6px;
+    }
+    .nudge-pill.NEEDS_REPLY { background: rgba(231, 76, 60, 0.2); color: #ff8a80; }
+    .nudge-pill.AWAITING_REPLY_5D { background: rgba(243, 156, 18, 0.2); color: var(--amber); }
+    .nudge-pill.COOLING_14D { background: rgba(197, 160, 89, 0.2); color: var(--gold); }
   </style>
 </head>
 <body>
@@ -1235,7 +1320,8 @@
   <!-- TOP MODE SWITCHER -->
   <div class="mode-switcher">
     <button class="mode-btn active" id="btnTabIntake" onclick="switchView('intake')">📸 Field Intake</button>
-    <button class="mode-btn" id="btnTabPipeline" onclick="switchView('pipeline')">📋 Scouted Pipeline (<span id="pipelineCount">0</span>)</button>
+    <button class="mode-btn" id="btnTabPipeline" onclick="switchView('pipeline')">📋 Pipeline (<span id="pipelineCount">0</span>)</button>
+    <button class="mode-btn" id="btnTabActions" onclick="switchView('actions')">✅ Actions (<span id="actionsCount">0</span>)</button>
   </div>
 
   <!-- VIEW A: INTAKE & SINGLE DOSSIER -->
@@ -1583,6 +1669,16 @@
 
 <!-- VIEW B: PIPELINE FEED -->
 <div id="pipelineView" style="display: none;">
+  <div class="network-ask-box" id="networkAskBox">
+    <div class="card-title" style="margin-bottom: 10px;">
+      <span>🌐 Ask My Network (AI Cross-Database Search)</span>
+    </div>
+    <div class="network-ask-row">
+      <input type="text" id="networkQueryInput" placeholder="e.g. Who do I know in Venice hospitality? What promises are open?" autocomplete="off" onkeydown="if (event.key === 'Enter') { event.preventDefault(); askNetworkScouts(); }">
+      <button type="button" class="btn-action highlight" id="btnAskNetwork" onclick="askNetworkScouts()" style="flex: 0 0 auto; min-width: 110px;">🔍 Ask AI</button>
+    </div>
+    <div id="networkAskResult" style="display: none;"></div>
+  </div>
   <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
     <span id="pipelineScopeLabel" style="font-size: 0.82rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">Latest Scouted Candidates</span>
     <button class="btn-pill" onclick="fetchPipeline(true)">🔄 Refresh</button>
@@ -1619,7 +1715,28 @@
     <button type="button" class="btn-action highlight" id="btnLoadMorePipeline" onclick="loadMorePipeline()">⬇️ Load More Candidates</button>
   </div>
 </div>
+<!-- VIEW C: GLOBAL ACTIONS & FOLLOW-UPS -->
+<div id="actionsView" style="display: none;">
+  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
+    <span id="actionsScopeLabel" style="font-size: 0.82rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">Open Promises, Follow-Ups &amp; Queue Review</span>
+    <button type="button" class="btn-pill" id="btnRefreshActions" onclick="fetchActionQueue(true)">🔄 Refresh</button>
+  </div>
 
+  <div class="action-section-card">
+    <div class="probes-title">📋 Open Commitments (<span id="actionsCommitCount">0</span>)</div>
+    <div id="actionsCommitList"><div style="color: var(--text-muted); font-size: 0.84rem;">Loading open commitments...</div></div>
+  </div>
+
+  <div class="action-section-card">
+    <div class="probes-title">🔔 Follow-Up &amp; Cooling Nudges (<span id="actionsNudgeCount">0</span>)</div>
+    <div id="actionsNudgeList"><div style="color: var(--text-muted); font-size: 0.84rem;">Loading follow-ups...</div></div>
+  </div>
+
+  <div class="action-section-card" id="actionsReviewCard" style="display: none;">
+    <div class="probes-title" style="color: var(--amber);">⚠️ Needs Review — Queue_Review (<span id="actionsReviewCount">0</span>)</div>
+    <div id="actionsReviewList"></div>
+  </div>
+</div>
 </div> <!-- Closes .container -->
 
 <!-- SETTINGS MODAL -->
@@ -3905,25 +4022,28 @@ const claimsBox = document.getElementById("resClaimsBox");
   }
 
   function switchView(mode) {
+    const targetMode = (mode === "pipeline" || mode === "actions") ? mode : "intake";
     const intakeView = document.getElementById("intakeView");
     const pipelineView = document.getElementById("pipelineView");
+    const actionsView = document.getElementById("actionsView");
     const tabIntake = document.getElementById("btnTabIntake");
     const tabPipeline = document.getElementById("btnTabPipeline");
+    const tabActions = document.getElementById("btnTabActions");
 
-    if (mode === "intake") {
-      intakeView.style.display = "block";
-      pipelineView.style.display = "none";
-      tabIntake.classList.add("active");
-      tabPipeline.classList.remove("active");
-    } else {
-      intakeView.style.display = "none";
-      pipelineView.style.display = "block";
-      tabIntake.classList.remove("active");
-      tabPipeline.classList.add("active");
+    if (intakeView) intakeView.style.display = (targetMode === "intake") ? "block" : "none";
+    if (pipelineView) pipelineView.style.display = (targetMode === "pipeline") ? "block" : "none";
+    if (actionsView) actionsView.style.display = (targetMode === "actions") ? "block" : "none";
+
+    if (tabIntake) tabIntake.classList.toggle("active", targetMode === "intake");
+    if (tabPipeline) tabPipeline.classList.toggle("active", targetMode === "pipeline");
+    if (tabActions) tabActions.classList.toggle("active", targetMode === "actions");
+
+    if (targetMode === "pipeline") {
       fetchPipeline();
+    } else if (targetMode === "actions" && typeof fetchActionQueue === "function") {
+      fetchActionQueue();
     }
   }
-
   async function fetchPipeline(forceRefresh = false, appendMode = false) {
     const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
     if (!webAppUrl || isFetchingPipeline) return;
