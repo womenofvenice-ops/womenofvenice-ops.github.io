@@ -1719,7 +1719,10 @@
 <div id="actionsView" style="display: none;">
   <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
     <span id="actionsScopeLabel" style="font-size: 0.82rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">Open Promises, Follow-Ups &amp; Queue Review</span>
-    <button type="button" class="btn-pill" id="btnRefreshActions" onclick="fetchActionQueue(true)">🔄 Refresh</button>
+    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+      <button type="button" class="btn-pill push" id="btnSyncGmail" onclick="syncScoutGmailNow()">📧 Sync Gmail</button>
+      <button type="button" class="btn-pill" id="btnRefreshActions" onclick="fetchActionQueue(true)">🔄 Refresh</button>
+    </div>
   </div>
 
   <div class="action-section-card">
@@ -2888,6 +2891,7 @@ let audioElapsedTimer = null;
 
       resetComposerAfterSuccess_();
       renderCandidateProfile(res);
+      window._actionsLoadedOnce = false;
     } catch (err) {
       if (typeof isOfflineTransportError_ === "function" && isOfflineTransportError_(err)) {
         const queuedOk = await savePendingCaptureToIdb_(payload, selectedAppendName || notes.slice(0, 40) || "Media Capture");
@@ -4698,6 +4702,7 @@ async function submitCalibration() {
     if (typeof syncCandidateCacheFromProfileRes_ === "function") {
       syncCandidateCacheFromProfileRes_(profRes);
     }
+    window._actionsLoadedOnce = false;
     if (typeof applyPipelineFilters === "function" && Array.isArray(cachedCandidates) && cachedCandidates.length > 0) {
       applyPipelineFilters();
     }
@@ -5631,6 +5636,33 @@ async function askNetworkScouts() {
     btn.innerText = orig;
   }
 }
+
+async function syncScoutGmailNow() {
+    const btn = document.getElementById("btnSyncGmail");
+    if (!btn || btn.disabled) return;
+    const orig = btn.innerText;
+    btn.disabled = true;
+    btn.innerText = "⏳ Syncing...";
+
+    try {
+      const res = await postScoutApi({ action: "syncScoutGmail" });
+      if (!res || !res.ok) throw new Error((res && res.error) || "Gmail sync failed.");
+
+      window._actionsLoadedOnce = false;
+      if (typeof fetchPipeline === "function") await fetchPipeline(true);
+      if (typeof fetchActionQueue === "function") await fetchActionQueue(true);
+
+      if (typeof showToast === "function") {
+        showToast(`📧 Gmail synced: ${Number(res.loggedMessages || 0)} email(s), ${Number(res.createdContacts || 0)} new.`);
+      }
+    } catch (err) {
+      alert("⚠️ Gmail Sync notice: " + (err && err.message ? err.message : err));
+    } finally {
+      btn.disabled = false;
+      btn.innerText = orig;
+    }
+  }
+  
 </script>
 </body>
 </html>
