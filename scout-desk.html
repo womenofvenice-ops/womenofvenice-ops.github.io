@@ -1304,6 +1304,23 @@
     .nudge-pill.NEEDS_REPLY { background: rgba(231, 76, 60, 0.2); color: #ff8a80; }
     .nudge-pill.AWAITING_REPLY_5D { background: rgba(243, 156, 18, 0.2); color: var(--amber); }
     .nudge-pill.COOLING_14D { background: rgba(197, 160, 89, 0.2); color: var(--gold); }
+    .drive-notice-box {
+    background: rgba(243, 156, 18, 0.12);
+    border: 1px solid rgba(243, 156, 18, 0.5);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    font-size: 0.82rem;
+    color: #ffd699;
+    line-height: 1.45;
+  }
+  .sources-details summary {
+    cursor: pointer;
+    color: var(--amber);
+    font-size: 0.8rem;
+    font-weight: 700;
+    outline: none;
+  }
   </style>
 </head>
 <body>
@@ -1461,7 +1478,7 @@
       <button type="button" class="btn-pill push" id="btnCopyOwnerScreener" style="display: none;" onclick="copyOwnerScreenerLink()" title="Private Owner Link (includes ?cid= Owner Mode — send only to this candidate)">🔗 Owner Screener</button>
       <a class="btn-pill" id="resVaultLink" href="#" target="_blank" rel="noopener noreferrer" style="display: none;">🗂️ Vault</a>
     </div>
-
+    <div class="drive-notice-box" id="resDriveNoticeBox" style="display: none;"></div>
     <!-- Inline Taste Memory Reason Drawer -->
     <div class="feedback-why-box" id="feedbackWhyBox" style="display: none;">
       <label for="feedbackWhyInput" style="font-size: 0.72rem; margin-bottom: 6px;">Optional: Why did you rate <span id="feedbackWhyVoteLabel">this</span>? (Helps Gemini learn your taste)</label>
@@ -2940,22 +2957,34 @@ window._activeChatScoutId = "";
 
   async function openDeepLinkedScoutProfile_(scoutId, extraOpts) {
     const opts = (extraOpts && typeof extraOpts === "object") ? extraOpts : {};
-    try {
-      const res = await postScoutApi({ action: "getScoutProfile", scoutId: scoutId });
-      if (!res || !res.ok) {
-        if (typeof showToast === "function") showToast("⚠️ Could not open " + scoutId + ": " + ((res && res.error) || "Not found"));
-        return;
-      }
-      switchView("intake");
-      renderCandidateProfile(res, {
-        preservePipelineCache: true,
-        fromPipeline: Boolean(opts.fromPipeline),
-        initialTab: opts.initialTab || undefined
-      });
-    } catch (err) {
-      if (typeof showToast === "function") showToast("⚠️ Deep-link notice: " + (err && err.message ? err.message : err));
+    const trigBtn = opts.triggerBtn || null;
+  const origBtnHtml = trigBtn ? trigBtn.innerHTML : "";
+  if (trigBtn) {
+    if (trigBtn.disabled) return;
+    trigBtn.disabled = true;
+    trigBtn.innerText = "⏳...";
+  }
+  try {
+    const res = await postScoutApi({ action: "getScoutProfile", scoutId: scoutId });
+    if (!res || !res.ok) {
+      if (typeof showToast === "function") showToast("⚠️ Could not open " + scoutId + ": " + ((res && res.error) || "Not found"));
+      return;
+    }
+    switchView("intake");
+    renderCandidateProfile(res, {
+      preservePipelineCache: true,
+      fromPipeline: Boolean(opts.fromPipeline),
+      initialTab: opts.initialTab || undefined
+    });
+  } catch (err) {
+    if (typeof showToast === "function") showToast("⚠️ Deep-link notice: " + (err && err.message ? err.message : err));
+  } finally {
+    if (trigBtn) {
+      trigBtn.disabled = false;
+      trigBtn.innerHTML = origBtnHtml;
     }
   }
+}
 
   function applyWorkspaceTabUi_() {
     const root = document.getElementById("wsPanesRoot");
