@@ -3463,7 +3463,7 @@ window._activeChatScoutId = "";
         `<div><strong>${safeEscape(latestRec.best_choice)}</strong>` +
         (latestRec.best_channel ? ` <span class="vector-tag" style="margin-left:6px;">${safeEscape(latestRec.best_channel)}</span>` : "") +
         (latestRec.confidence != null ? ` <span style="font-size:0.75rem;color:var(--text-muted);">(${safeEscape(latestRec.confidence)}% conf.)</span>` : "") +
-        (latestSerpConf ? ` <span style="font-size:0.75rem;color:var(--text-muted);">· Web: ${safeEscape(latestSerpConf)}</span>` : "") +
+        (latestSerpConf ? ` <span style="font-size:0.75rem;color:var(--text-muted);">· Web: ${safeEscape(latestSerpConf === "NONE" ? "None" : latestSerpConf)}</span>` : "") +
         `</div>` +
         (latestRec.optimal_timing ? `<div style="font-size:0.78rem;color:var(--gold);margin-top:4px;">⏱️ Timing: ${safeEscape(latestRec.optimal_timing)}</div>` : "") +
         (latestRec.rationale ? `<div style="font-size:0.82rem;color:#cbd5e1;margin-top:4px;">${safeEscape(latestRec.rationale)}</div>` : "") +
@@ -3657,10 +3657,37 @@ window._activeChatScoutId = "";
     promoWsBtn.innerText = isAlreadyPromoted ? "✅ Promoted" : "⚡ Push to Audition Desk";
     promoWsBtn.classList.toggle("push", isCastingLead && !isAlreadyPromoted);
   }
-  // 1. Render Discovered Headshots Gallery
-  if (typeof renderHeadshotGallery === "function") {
-    renderHeadshotGallery(data.imageUrls || [], "resGallery");
+  const driveNoticeBox = document.getElementById("resDriveNoticeBox");
+if (driveNoticeBox) {
+  const dNotice = String(data.driveArchivalNotice || "").trim();
+  if (dNotice) {
+    driveNoticeBox.innerText = "⚠️ Drive Vault Archival Notice: " + dNotice;
+    driveNoticeBox.style.display = "block";
+  } else {
+    driveNoticeBox.innerText = "";
+    driveNoticeBox.style.display = "none";
   }
+}
+
+let uiSerpConf = String(profMeta.serpMatchConfidence || "").trim().toUpperCase();
+if (!uiSerpConf && Array.isArray(data.chronicle)) {
+  for (let ci = data.chronicle.length - 1; ci >= 0; ci--) {
+    const evConf = String((data.chronicle[ci] && data.chronicle[ci].serpMatchConfidence) || "").trim().toUpperCase();
+    if (evConf) { uiSerpConf = evConf; break; }
+  }
+}
+const isAmbiguousWeb = ["LOW", "AMBIGUOUS", "REJECTED"].indexOf(uiSerpConf) !== -1;
+
+// 1. Render Discovered Headshots Gallery (Suppress on LOW / AMBIGUOUS / REJECTED namesake hits)
+if (isAmbiguousWeb) {
+  const galEl = document.getElementById("resGallery");
+  if (galEl) {
+    galEl.innerHTML = "";
+    galEl.style.display = "none";
+  }
+} else if (typeof renderHeadshotGallery === "function") {
+  renderHeadshotGallery(data.imageUrls || [], "resGallery");
+}
 
   // 2. Render Dynamic Competency Vectors
   const vectorsEl = document.getElementById("resVectors");
@@ -3725,8 +3752,13 @@ const claimsBox = document.getElementById("resClaimsBox");
     const auditStr = String(profMeta.searchAuditStatus || "").trim();
     if (srcAudit) srcAudit.innerText = auditStr ? `Search Audit: ${auditStr}` : "";
     if (validSrcs.length > 0) {
-      srcList.innerHTML = validSrcs.map(s => `<a class="btn-pill" href="${safeEscape(String(s.url).trim())}" target="_blank" rel="noopener noreferrer">🌐 ${safeEscape(String(s.title || s.url).slice(0, 48))}</a>`).join("");
-      srcBox.style.display = "block";
+    const linksHtml = validSrcs.map(s => `<a class="btn-pill" href="${safeEscape(String(s.url).trim())}" target="_blank" rel="noopener noreferrer">🌐 ${safeEscape(String(s.title || s.url).slice(0, 48))}</a>`).join("");
+    if (isAmbiguousWeb) {
+      srcList.innerHTML = `<details class="sources-details"><summary>⚠️ Unverified / Ambiguous Web Hits (Namesake Risk — Tap to Inspect)</summary><div class="source-links-list" style="margin-top:8px;">${linksHtml}</div></details>`;
+    } else {
+      srcList.innerHTML = linksHtml;
+    }
+    srcBox.style.display = "block";
     } else if (auditStr && auditStr !== "SKIPPED") {
       srcList.innerHTML = `<span style="font-size:0.78rem;color:var(--text-muted);">No public web links matched (${safeEscape(auditStr)}).</span>`;
       srcBox.style.display = "block";
@@ -3752,8 +3784,11 @@ const claimsBox = document.getElementById("resClaimsBox");
   if (typeof switchChannel === "function") {
     switchChannel("whatsapp");
   }
-
-  if (resultsView && !options.skipScroll) resultsView.scrollIntoView({ behavior: "smooth" });
+  if (resultsView && !options.skipScroll) {
+  requestAnimationFrame(() => {
+    resultsView.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
 }
   
   // Human-in-the-Loop Message Editing
@@ -3879,6 +3914,7 @@ const claimsBox = document.getElementById("resClaimsBox");
         window._currentProfileMeta = res.entityMeta;
         if (cached) cached.entityMeta = res.entityMeta;
       }
+      window._actionsLoadedOnce = false;
       if (typeof applyPipelineFilters === "function" && Array.isArray(cachedCandidates) && cachedCandidates.length > 0) {
         applyPipelineFilters();
       }
@@ -4368,6 +4404,7 @@ function appendToCurrentWorkspaceProfile() {
       if (typeof syncCandidateCacheFromProfileRes_ === "function") {
         syncCandidateCacheFromProfileRes_(res);
       }
+      window._actionsLoadedOnce = false;
       if (typeof applyPipelineFilters === "function" && Array.isArray(cachedCandidates) && cachedCandidates.length > 0) {
         applyPipelineFilters();
       }
@@ -4620,7 +4657,12 @@ function clearOpenWorkspaceIfMatches_(deletedScoutId) {
     if (briefContent) briefContent.innerHTML = "";
     if (typeof toggleFeedbackWhyBox === "function") toggleFeedbackWhyBox(false);
     if (typeof renderFeedbackUi_ === "function") renderFeedbackUi_({});
-  }
+ const driveNoticeBox = document.getElementById("resDriveNoticeBox");
+  if (driveNoticeBox) {
+    driveNoticeBox.innerText = "";
+    driveNoticeBox.style.display = "none";
+  } 
+}
   async function handleDoubleTapDelete(scoutId) {
     const candidate = findCandidateByScoutId(scoutId);
     if (!candidate) return;
@@ -5085,6 +5127,7 @@ async function executeProfileMerge() {
     if (typeof clearOpenWorkspaceIfMatches_ === "function") {
       clearOpenWorkspaceIfMatches_(duplicateId);
     }
+    window._actionsLoadedOnce = false;
     const openWsId = String(window.currentScoutId || (typeof currentScoutId !== "undefined" ? currentScoutId : "") || "").trim();
     const mergedProf = (res.profile && res.profile.ok) ? res.profile : null;
     if (openWsId === primaryId && mergedProf && typeof renderCandidateProfile === "function") {
@@ -5455,8 +5498,7 @@ function renderActionQueue_() {
               <input type="checkbox" data-scout-id="${sidEsc}" data-event-id="${safeEscape(cm.eventId || "")}" data-commit-idx="${Number(cm.commitIdx || 0)}" ${disabledAttr} onchange="toggleActionQueueCommitment(this)">
               <span><b>${safeEscape(cm.fullName || cm.name || "Contact")}</b> <span style="color: var(--gold);">[${safeEscape(cm.owner || "Team")}]</span>: ${safeEscape(cm.action || "")}${cm.due_hint ? ` <em style="color: var(--gold);">(${safeEscape(cm.due_hint)})</em>` : ""}</span>
             </label>
-            <button type="button" class="btn-pill push" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true, initialTab: 'act' })">📂 Open</button>
-          </div>
+ <button type="button" class="btn-pill push" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true, initialTab: 'act', triggerBtn: this })">📂 Open</button>          </div>
         `;
       }).join("");
     }
@@ -5479,7 +5521,7 @@ function renderActionQueue_() {
             </div>
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
               <button type="button" class="btn-pill" data-scout-id="${sidEsc}" onclick="snoozeActionNudge(this.dataset.scoutId, this)">💤 Snooze 7d</button>
-              <button type="button" class="btn-pill push" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true, initialTab: 'act' })">📂 Open</button>
+              <button type="button" class="btn-pill push" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true, initialTab: 'act', triggerBtn: this })">📂 Open</button>
             </div>
           </div>
         `;
