@@ -3332,12 +3332,15 @@ window._activeChatScoutId = "";
 
     const loadedList = (typeof cachedCandidates !== "undefined" && Array.isArray(cachedCandidates)) ? cachedCandidates : [];
 
+    const selfNameNorm = normEntityCompare_(document.getElementById("resName")?.innerText || "");
+
     listEl.innerHTML = entities.map(ent => {
       const nameStr = String((ent && ent.name) || "").trim();
       if (!nameStr) return "";
       const ctxStr = String((ent && ent.context) || "").trim();
       const typeStr = String((ent && ent.type) || "").trim();
       const normName = normEntityCompare_(nameStr);
+      if (!normName || normName === "claudio" || (selfNameNorm && normName === selfNameNorm)) return "";
       let matchedCand = normName
         ? loadedList.find(c => c && c.scoutId !== reqScoutId && normEntityCompare_(c.fullName) === normName)
         : null;
@@ -3423,7 +3426,7 @@ window._activeChatScoutId = "";
     const allCommitments = [];
     const seenEnts = {};
     const collectedEnts = [];
-
+    const selfNameNorm = normEntityCompare_((data && (data.name || data.fullName)) || document.getElementById("resName")?.innerText || "");
     chronicle.forEach(ev => {
       if (!ev || typeof ev !== "object") return;
       if (ev.recommendedAction && typeof ev.recommendedAction === "object" && ev.recommendedAction.best_choice) {
@@ -3449,7 +3452,7 @@ window._activeChatScoutId = "";
         ev.mentionedEntities.forEach(en => {
           const nm = String((en && en.name) || "").trim();
           const nk = normEntityCompare_(nm);
-          if (nm && nk && !seenEnts[nk]) {
+          if (nm && nk && nk !== "claudio" && (!selfNameNorm || nk !== selfNameNorm) && !seenEnts[nk]) {
             seenEnts[nk] = true;
             collectedEnts.push(en);
           }
@@ -3676,7 +3679,7 @@ if (!uiSerpConf && Array.isArray(data.chronicle)) {
     if (evConf) { uiSerpConf = evConf; break; }
   }
 }
-const isAmbiguousWeb = ["LOW", "AMBIGUOUS", "REJECTED"].indexOf(uiSerpConf) !== -1;
+const isAmbiguousWeb = ["LOW", "AMBIGUOUS", "REJECTED", "NONE"].indexOf(uiSerpConf) !== -1;
 
 // 1. Render Discovered Headshots Gallery (Suppress on LOW / AMBIGUOUS / REJECTED namesake hits)
 if (isAmbiguousWeb) {
