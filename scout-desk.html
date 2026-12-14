@@ -11,6 +11,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0a0b0d">
   <link rel="manifest" href="manifest-scout.json">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23f97316'/%3E%3C/svg%3E">
+  <link rel="apple-touch-icon" href="logo-192.png">
   <style>
     :root {
       --bg-base: #0a0b0d;
@@ -5562,7 +5564,7 @@ async function fetchActionQueue(forceRefresh = false) {
 
   isFetchingActions = true;
   try {
-    const res = await postScoutApi({ action: "listActionQueue" });
+    const res = await postScoutApi({ action: "listActionQueue", bypassQueueCache: Boolean(forceRefresh) });
     if (!res || !res.ok) throw new Error((res && res.error) || "Failed to load actions.");
 
     cachedActionQueue = {
