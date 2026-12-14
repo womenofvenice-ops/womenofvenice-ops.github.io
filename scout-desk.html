@@ -5476,7 +5476,7 @@ if (window._activeChatScoutId === reqScoutId && Array.isArray(res.chronicle)) {
   // ==========================================
 // ✅ PHASE 5B-3: GLOBAL ACTIONS & ASK NETWORK
 // ==========================================
-let cachedActionQueue = { openCommitments: [], followUpNudges: [], queueReviewItems: [] };
+let cachedActionQueue = { openCommitments: [], followUpNudges: [], queueReviewItems: [], notifStagingItems: [] };
 let isFetchingActions = false;
 window._actionsLoadedOnce = false;
 
@@ -5484,18 +5484,21 @@ function updateActionsCountBadge_() {
   const cLen = Array.isArray(cachedActionQueue.openCommitments) ? cachedActionQueue.openCommitments.length : 0;
   const nLen = Array.isArray(cachedActionQueue.followUpNudges) ? cachedActionQueue.followUpNudges.length : 0;
   const rLen = Array.isArray(cachedActionQueue.queueReviewItems) ? cachedActionQueue.queueReviewItems.length : 0;
+  const sLen = Array.isArray(cachedActionQueue.notifStagingItems) ? cachedActionQueue.notifStagingItems.length : 0;
 
   const totalEl = document.getElementById("actionsCount");
   const cEl = document.getElementById("actionsCommitCount");
   const nEl = document.getElementById("actionsNudgeCount");
   const rEl = document.getElementById("actionsReviewCount");
+  const sEl = document.getElementById("actionsStagingCount");
 
-  if (totalEl) totalEl.innerText = String(cLen + nLen + rLen);
+  if (totalEl) totalEl.innerText = String(cLen + nLen + rLen + sLen);
   if (cEl) cEl.innerText = String(cLen);
   if (nEl) nEl.innerText = String(nLen);
   if (rEl) rEl.innerText = String(rLen);
+  if (sEl) sEl.innerText = String(sLen);
 }
-
+  
 function renderActionQueue_() {
   updateActionsCountBadge_();
 
@@ -5511,7 +5514,47 @@ function renderActionQueue_() {
   const commits = Array.isArray(cachedActionQueue.openCommitments) ? cachedActionQueue.openCommitments : [];
   const nudges = Array.isArray(cachedActionQueue.followUpNudges) ? cachedActionQueue.followUpNudges : [];
   const reviews = Array.isArray(cachedActionQueue.queueReviewItems) ? cachedActionQueue.queueReviewItems : [];
-
+  const stgCard = document.getElementById("actionsStagingCard");
+  const stgEl = document.getElementById("actionsStagingList");
+  const stagings = Array.isArray(cachedActionQueue.notifStagingItems) ? cachedActionQueue.notifStagingItems : [];
+  if (stgCard && stgEl) {
+    if (!stagings.length) {
+      stgEl.innerHTML = "";
+      stgCard.style.display = "none";
+    } else {
+      stgEl.innerHTML = stagings.map(it => {
+        const stgIdEsc = safeEscape(it.stagingId || "");
+        const appIcon = String(it.appTag || "").toUpperCase() === "INSTAGRAM" ? "📸" : "💬";
+        const appLbl = safeEscape(it.appLabel || (String(it.appTag || "").toUpperCase() === "INSTAGRAM" ? "Instagram DM" : "WhatsApp"));
+        const reasonStr = String(it.reason || "UNMATCHED").toUpperCase();
+        const reasonCls = reasonStr === "AMBIGUOUS" ? "AMBIGUOUS" : "UNMATCHED";
+        const hintParts = [];
+        if (it.handleHint) hintParts.push(it.handleHint);
+        if (it.phoneHint) hintParts.push(it.phoneHint);
+        const d = it.timestamp ? new Date(it.timestamp) : null;
+        const timeStr = (d && !isNaN(d.getTime())) ? d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+        if (timeStr) hintParts.push(timeStr);
+        const metaLine = hintParts.length ? ` · ${safeEscape(hintParts.join(" · "))}` : "";
+        const warnNote = (reasonStr === "AMBIGUOUS")
+          ? `<div style="font-size: 0.72rem; color: var(--amber); margin-top: 2px;">⚠️ Name matches multiple contacts — Create Lead &amp; Merge if needed.</div>`
+          : "";
+        return `
+          <div class="action-row-item" data-staging-id="${stgIdEsc}">
+            <div style="flex: 1; min-width: 200px;">
+              <div><span class="staging-pill ${reasonCls}">${safeEscape(reasonStr)}</span>${appIcon} <strong>${safeEscape(it.senderTitle || "Unknown Sender")}</strong><span style="font-size: 0.74rem; color: var(--text-muted);"> (${appLbl}${metaLine})</span></div>
+              <div style="font-size: 0.8rem; color: #cbd5e1; margin-top: 3px;">"${safeEscape(it.snippet || "")}"</div>
+              ${warnNote}
+            </div>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button type="button" class="btn-pill push" data-staging-id="${stgIdEsc}" data-decision="CREATE_LEAD" onclick="resolveNotifStagingItem(this.dataset.stagingId, this.dataset.decision, this)">➕ Create Lead</button>
+              <button type="button" class="btn-pill danger" data-staging-id="${stgIdEsc}" data-decision="DISMISS" onclick="resolveNotifStagingItem(this.dataset.stagingId, this.dataset.decision, this)">✕ Dismiss</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+      stgCard.style.display = "block";
+    }
+  }
   if (commitEl) {
     if (!commits.length) {
       commitEl.innerHTML = `<div style="color: var(--text-muted); font-size: 0.84rem;">No open commitments across active contacts.</div>`;
@@ -5592,7 +5635,8 @@ async function fetchActionQueue(forceRefresh = false) {
     cachedActionQueue = {
       openCommitments: Array.isArray(res.openCommitments) ? res.openCommitments : [],
       followUpNudges: Array.isArray(res.followUpNudges) ? res.followUpNudges : [],
-      queueReviewItems: Array.isArray(res.queueReviewItems) ? res.queueReviewItems : []
+      queueReviewItems: Array.isArray(res.queueReviewItems) ? res.queueReviewItems : [],
+      notifStagingItems: Array.isArray(res.notifStagingItems) ? res.notifStagingItems : []
     };
     window._actionsLoadedOnce = true;
     renderActionQueue_();
@@ -5694,7 +5738,46 @@ async function snoozeActionNudge(scoutId, btnEl) {
     if (btnEl) { btnEl.disabled = false; btnEl.innerText = origText; }
   }
 }
+async function resolveNotifStagingItem(stagingId, decision, btnEl) {
+  const cleanId = String(stagingId || "").trim();
+  const cleanDec = String(decision || "").trim().toUpperCase();
+  if (!cleanId || (cleanDec !== "CREATE_LEAD" && cleanDec !== "DISMISS")) return;
+  if (btnEl && btnEl.disabled) return;
 
+  const rowEl = btnEl ? btnEl.closest(".action-row-item") : null;
+  const rowBtns = rowEl ? Array.from(rowEl.querySelectorAll("button")) : (btnEl ? [btnEl] : []);
+  const origText = btnEl ? btnEl.innerText : "";
+
+  rowBtns.forEach(b => { b.disabled = true; });
+  if (btnEl) btnEl.innerText = (cleanDec === "CREATE_LEAD") ? "⏳ Creating..." : "⏳...";
+
+  try {
+    const res = await postScoutApi({
+      action: "resolveNotifStaging",
+      stagingId: cleanId,
+      decision: cleanDec
+    });
+    if (!res || !res.ok) throw new Error((res && res.error) || "Failed to resolve notification.");
+
+    cachedActionQueue.notifStagingItems = (cachedActionQueue.notifStagingItems || []).filter(it => it && it.stagingId !== cleanId);
+    renderActionQueue_();
+
+    if (cleanDec === "CREATE_LEAD") {
+      window._actionsLoadedOnce = false;
+      if (typeof fetchPipeline === "function") fetchPipeline(true);
+      if (typeof fetchActionQueue === "function") await fetchActionQueue(true);
+      if (typeof showToast === "function") {
+        showToast(res.createdScoutId ? `✅ Created lead ${res.createdScoutId}!` : "✅ Created new lead!");
+      }
+    } else if (typeof showToast === "function") {
+      showToast("Notification dismissed.");
+    }
+  } catch (err) {
+    alert("⚠️ Triage notice: " + (err && err.message ? err.message : err));
+    rowBtns.forEach(b => { b.disabled = false; });
+    if (btnEl) btnEl.innerText = origText;
+  }
+}
 async function askNetworkScouts() {
   const btn = document.getElementById("btnAskNetwork");
   const inputEl = document.getElementById("networkQueryInput");
