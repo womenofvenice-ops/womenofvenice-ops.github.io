@@ -1323,6 +1323,17 @@
     font-weight: 700;
     outline: none;
   }
+    .staging-pill {
+    display: inline-block;
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 4px;
+    letter-spacing: 0.4px;
+    margin-right: 6px;
+  }
+  .staging-pill.UNMATCHED { background: rgba(197, 160, 89, 0.2); color: var(--gold); }
+  .staging-pill.AMBIGUOUS { background: rgba(243, 156, 18, 0.22); color: var(--amber); border: 1px solid rgba(243, 156, 18, 0.45); }
   </style>
 </head>
 <body>
@@ -1757,7 +1768,10 @@
     <div class="probes-title">🔔 Follow-Up &amp; Cooling Nudges (<span id="actionsNudgeCount">0</span>)</div>
     <div id="actionsNudgeList"><div style="color: var(--text-muted); font-size: 0.84rem;">Loading follow-ups...</div></div>
   </div>
-
+<div class="action-section-card" id="actionsStagingCard" style="display: none;">
+    <div class="probes-title" style="color: var(--gold);">📲 Unmatched Business Messages (<span id="actionsStagingCount">0</span>)</div>
+    <div id="actionsStagingList"></div>
+  </div>
   <div class="action-section-card" id="actionsReviewCard" style="display: none;">
     <div class="probes-title" style="color: var(--amber);">⚠️ Needs Review — Queue_Review (<span id="actionsReviewCount">0</span>)</div>
     <div id="actionsReviewList"></div>
@@ -2251,9 +2265,17 @@ const genBtn = document.getElementById("genericFileBtn");
     if (fetchOpts && fetchOpts.signal) reqInit.signal = fetchOpts.signal;
 
     const resp = await fetch(check.url, reqInit);
-    if (!resp.ok) throw new Error(`Server returned HTTP ${resp.status}.`);
-
-    const data = await resp.json();
+    const rawText = await resp.text();
+    let data = null;
+    try {
+      data = rawText ? JSON.parse(rawText) : null;
+    } catch (eParse) {
+      if (!resp.ok) throw new Error(`Server returned HTTP ${resp.status}.`);
+      throw new Error("Server returned non-JSON response (check /exec deployment or Google sign-in session).");
+    }
+    if (!resp.ok) {
+      throw new Error((data && data.error) || `Server returned HTTP ${resp.status}.`);
+    }
     if (data && !data.ok && /unauthorized|access key/i.test(String(data.error || ""))) {
       openSettings(data.error);
     }
