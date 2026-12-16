@@ -1,0 +1,1728 @@
+  /**
+   * 🛡️ HEADSHOT GALLERY BUILDER (Anti-Hotlink, Mixed-Content & Auto-Display Guard)
+   */
+  function renderHeadshotGallery(imageUrls, containerId = "resGallery") {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    if (!Array.isArray(imageUrls) || imageUrls.length === 0) {
+      container.innerHTML = "";
+      container.style.display = "none";
+      return;
+    }
+
+    const toSafeHttps = (url) => {
+      if (typeof url !== "string") return "";
+      const trimmed = url.trim();
+      if (!/^https?:\/\//i.test(trimmed)) return "";
+      return trimmed.replace(/^http:\/\//i, "https://");
+    };
+
+    container.innerHTML = "";
+    let appendedCount = 0;
+
+    imageUrls.forEach(item => {
+      const primaryRaw = typeof item === "string" ? item : (item?.imageUrl || item?.thumbnailUrl);
+      const primaryUrl = toSafeHttps(primaryRaw);
+      if (!primaryUrl) return;
+
+      const fallbackUrl = typeof item === "object" && item !== null
+        ? toSafeHttps(item.thumbnailUrl)
+        : "";
+
+      const a = document.createElement("a");
+      a.href = primaryUrl;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.title = "View Full Source";
+
+      const img = document.createElement("img");
+      img.className = "headshot-thumb";
+      img.src = primaryUrl;
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer"; // 🛡️ Bypasses third-party CDN hotlink 403s
+      img.alt = "Candidate headshot";
+
+      let triedFallback = false;
+      img.onerror = function() {
+        // Retry once with cached Serper thumbnailUrl if origin imageUrl 403s
+        if (!triedFallback && fallbackUrl && fallbackUrl !== this.src) {
+          triedFallback = true;
+          this.src = fallbackUrl;
+          a.href = fallbackUrl;
+          return;
+        }
+        // Hide the entire <a> wrapper so dead items don't leave empty flex gaps
+        a.style.display = "none";
+        const anyVisible = Array.from(container.children).some(el => el.style.display !== "none");
+        if (!anyVisible) container.style.display = "none";
+      };
+
+      a.appendChild(img);
+      container.appendChild(a);
+      appendedCount++;
+    });
+
+    container.style.display = appendedCount > 0 ? "flex" : "none"; // 🛡️ Auto-unhides only if valid URLs exist
+  }
+
+  async function openDeepLinkedScoutProfile_(scoutId, extraOpts) {
+    const opts = (extraOpts && typeof extraOpts === "object") ? extraOpts : {};
+    const trigBtn = opts.triggerBtn || null;
+  const origBtnHtml = trigBtn ? trigBtn.innerHTML : "";
+  if (trigBtn) {
+    if (trigBtn.disabled) return;
+    trigBtn.disabled = true;
+    trigBtn.innerText = "⏳...";
+  }
+  try {
+    const res = await postScoutApi({ action: "getScoutProfile", scoutId: scoutId });
+    if (!res || !res.ok) {
+      if (typeof showToast === "function") showToast("⚠️ Could not open " + scoutId + ": " + ((res && res.error) || "Not found"));
+      return;
+    }
+    switchView("intake");
+    renderCandidateProfile(res, {
+      preservePipelineCache: true,
+      fromPipeline: Boolean(opts.fromPipeline),
+      initialTab: opts.initialTab || undefined
+    });
+  } catch (err) {
+    if (typeof showToast === "function") showToast("⚠️ Deep-link notice: " + (err && err.message ? err.message : err));
+  } finally {
+    if (trigBtn) {
+      trigBtn.disabled = false;
+      trigBtn.innerHTML = origBtnHtml;
+    }
+  }
+}
+
+  function applyWorkspaceTabUi_() {
+    const root = document.getElementById("wsPanesRoot");
+    const expandBtn = document.getElementById("btnWsExpandAll");
+    const activeTab = window._activeWorkspaceTab || "intel";
+    const isExpand = Boolean(window._workspaceExpandAll);
+
+    if (root) root.classList.toggle("ws-expand-all", isExpand);
+    if (expandBtn) {
+      expandBtn.classList.toggle("active", isExpand);
+      expandBtn.innerText = isExpand ? "⊟ Tab View" : "⊞ Expand All";
+    }
+
+    ["intel", "act", "chat"].forEach(t => {
+      const btn = document.getElementById("wsTabBtn_" + t);
+      const pane = document.getElementById("wsPane_" + t);
+      const isAct = (t === activeTab);
+      if (btn) btn.classList.toggle("active", !isExpand && isAct);
+      if (pane) pane.classList.toggle("active", isAct);
+    });
+  }
+
+  function switchWorkspaceTab(tabName) {
+    if (["intel", "act", "chat"].indexOf(tabName) === -1) return;
+    window._activeWorkspaceTab = tabName;
+    if (window._workspaceExpandAll) {
+      window._workspaceExpandAll = false;
+      try { localStorage.setItem("wov_ws_expand_all", "0"); } catch (eS) {}
+    }
+    applyWorkspaceTabUi_();
+  }
+
+  function toggleWorkspaceExpandAll() {
+    window._workspaceExpandAll = !window._workspaceExpandAll;
+    try { localStorage.setItem("wov_ws_expand_all", window._workspaceExpandAll ? "1" : "0"); } catch (eS) {}
+    applyWorkspaceTabUi_();
+  }
+
+  function updateWorkspaceTabBadges_(dataOpt) {
+    const meta = (dataOpt && dataOpt.entityMeta && typeof dataOpt.entityMeta === "object")
+      ? dataOpt.entityMeta
+      : (window._currentProfileMeta || {});
+    const chron = (dataOpt && Array.isArray(dataOpt.chronicle)) ? dataOpt.chronicle : null;
+
+    const intelBadge = document.getElementById("wsTabBadge_intel");
+    if (intelBadge) {
+      const claims = Array.isArray(meta.claimsToVerify) ? meta.claimsToVerify : [];
+      const warnCount = claims.filter(c => c && (c.status === "CONTRADICTION" || c.status === "UNVERIFIED")).length;
+      if (warnCount > 0) {
+        intelBadge.innerText = "⚠️ " + warnCount;
+        intelBadge.classList.add("warn");
+        intelBadge.style.display = "inline-block";
+      } else {
+        intelBadge.style.display = "none";
+        intelBadge.classList.remove("warn");
+      }
+    }
+
+    const actBadge = document.getElementById("wsTabBadge_act");
+    if (actBadge) {
+      const openCount = Number(meta.openCommitmentCount != null ? meta.openCommitmentCount : (Array.isArray(meta.openCommitments) ? meta.openCommitments.length : 0)) || 0;
+      actBadge.innerText = String(openCount);
+      actBadge.classList.toggle("warn", openCount > 0);
+    }
+
+    const chatBadge = document.getElementById("wsTabBadge_chat");
+    if (chatBadge && chron) {
+      chatBadge.innerText = String(chron.length);
+    }
+  }
+
+  function renderFeedbackUi_(metaOpt) {
+    const meta = metaOpt || window._currentProfileMeta || {};
+    const fb = (meta.feedback && typeof meta.feedback === "object") ? meta.feedback : {};
+    const vote = String(fb.vote || "NONE").toUpperCase();
+    const upBtn = document.getElementById("btnFeedbackUp");
+    const downBtn = document.getElementById("btnFeedbackDown");
+    if (upBtn) upBtn.classList.toggle("active-up", vote === "UP");
+    if (downBtn) downBtn.classList.toggle("active-down", vote === "DOWN");
+  }
+
+  function toggleFeedbackWhyBox(show, voteLabel) {
+    const box = document.getElementById("feedbackWhyBox");
+    if (!box) return;
+    box.style.display = show ? "block" : "none";
+    const lbl = document.getElementById("feedbackWhyVoteLabel");
+    if (lbl && voteLabel) lbl.innerText = voteLabel === "UP" ? "👍 Priority" : "👎 Low Fit";
+    if (show) {
+      const inp = document.getElementById("feedbackWhyInput");
+      if (inp) {
+        inp.value = String(window._currentProfileMeta?.feedback?.reason || "");
+        inp.focus();
+      }
+    }
+  }
+
+  async function handleFeedbackVote(voteChoice) {
+    const reqScoutId = String(window.currentScoutId || "").trim();
+    if (!reqScoutId || reqScoutId.indexOf("SCT_") !== 0) return;
+
+    const curVote = String(window._currentProfileMeta?.feedback?.vote || "NONE").toUpperCase();
+    const nextVote = (curVote === voteChoice) ? "NONE" : voteChoice;
+
+    const upBtn = document.getElementById("btnFeedbackUp");
+    const downBtn = document.getElementById("btnFeedbackDown");
+    if ((upBtn && upBtn.disabled) || (downBtn && downBtn.disabled)) return;
+    if (upBtn) upBtn.disabled = true;
+    if (downBtn) downBtn.disabled = true;
+
+    try {
+      const res = await postScoutApi({
+        action: "submitFeedback",
+        scoutId: reqScoutId,
+        vote: nextVote,
+        reason: nextVote === "NONE" ? "" : String(window._currentProfileMeta?.feedback?.reason || "")
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || "Feedback save failed.");
+      if (window.currentScoutId !== reqScoutId) return;
+
+      if (res.entityMeta) window._currentProfileMeta = res.entityMeta;
+      if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(res);
+      renderFeedbackUi_(window._currentProfileMeta);
+      toggleFeedbackWhyBox(nextVote !== "NONE", nextVote);
+      if (typeof showToast === "function") {
+        showToast(nextVote === "NONE" ? "Rating cleared." : (nextVote === "UP" ? "👍 Marked Priority signal" : "👎 Marked Low Fit signal"));
+      }
+    } catch (err) {
+      alert("⚠️ Feedback notice: " + (err && err.message ? err.message : err));
+    } finally {
+      if (upBtn) upBtn.disabled = false;
+      if (downBtn) downBtn.disabled = false;
+    }
+  }
+
+  async function saveFeedbackReason() {
+    const btn = document.getElementById("btnSaveFeedbackWhy");
+    if (!btn || btn.disabled) return;
+    const reqScoutId = String(window.currentScoutId || "").trim();
+    const curVote = String(window._currentProfileMeta?.feedback?.vote || "NONE").toUpperCase();
+    if (!reqScoutId || curVote === "NONE") return;
+
+    const reason = (document.getElementById("feedbackWhyInput")?.value || "").trim();
+    btn.disabled = true;
+    const orig = btn.innerText;
+    btn.innerText = "⏳ Saving...";
+
+    try {
+      const res = await postScoutApi({
+        action: "submitFeedback",
+        scoutId: reqScoutId,
+        vote: curVote,
+        reason: reason
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || "Failed to save feedback reason.");
+      if (window.currentScoutId !== reqScoutId) return;
+
+      if (res.entityMeta) window._currentProfileMeta = res.entityMeta;
+      if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(res);
+      toggleFeedbackWhyBox(false);
+      if (typeof showToast === "function") showToast("💾 Taste note saved!");
+    } catch (err) {
+      alert("⚠️ Feedback notice: " + (err && err.message ? err.message : err));
+    } finally {
+      btn.disabled = false;
+      btn.innerText = orig;
+    }
+  }
+
+  async function loadPreMeetingBrief() {
+    const btn = document.getElementById("btnPreMeetingBrief");
+    const box = document.getElementById("preMeetingBriefBox");
+    const contentEl = document.getElementById("preMeetingBriefContent");
+    const reqScoutId = String(window.currentScoutId || "").trim();
+    if (!btn || btn.disabled || !reqScoutId || reqScoutId.indexOf("SCT_") !== 0) return;
+
+    const safeEscape = (typeof escapeHtml === "function")
+      ? escapeHtml
+      : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+    btn.disabled = true;
+    const orig = btn.innerText;
+    btn.innerText = "⏳ Briefing...";
+
+    try {
+      const res = await postScoutApi({ action: "preMeetingBrief", scoutId: reqScoutId });
+      if (!res || !res.ok || !res.brief) throw new Error((res && res.error) || "Brief unavailable.");
+      if (window.currentScoutId !== reqScoutId) return;
+
+      const b = res.brief;
+      const qs = Array.isArray(b.twoBestQuestions) ? b.twoBestQuestions.filter(Boolean) : [];
+      if (contentEl) {
+        contentEl.innerHTML =
+          `<div style="margin-bottom:6px;"><b>Who:</b> ${safeEscape(b.who || "")}</div>` +
+          `<div style="margin-bottom:6px;"><b>Last Touch:</b> ${safeEscape(b.lastInteraction || "")}</div>` +
+          `<div style="margin-bottom:6px;"><b>Open Promises &amp; Gaps:</b> ${safeEscape(b.openPromisesAndGaps || "")}</div>` +
+          (qs.length ? `<div><b>Ask Next:</b> ${qs.map(q => "• " + safeEscape(q)).join("<br>")}</div>` : "") +
+          (res.aiGenerated === false ? `<div style="font-size:0.72rem;color:var(--text-muted);margin-top:6px;">Deterministic fallback (offline/busy AI)</div>` : "");
+      }
+      if (box) box.style.display = "block";
+    } catch (err) {
+      alert("⚠️ Brief notice: " + (err && err.message ? err.message : err));
+    } finally {
+      btn.disabled = false;
+      btn.innerText = orig;
+    }
+  }
+
+  function renderChronicleList_(chronicleArr) {
+    const chronicleBox = document.getElementById("resChronicleBox");
+    const chronicleList = document.getElementById("resChronicleList");
+    if (!chronicleBox || !chronicleList) return;
+
+    const safeEscape = (typeof escapeHtml === "function")
+      ? escapeHtml
+      : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+    if (Array.isArray(chronicleArr) && chronicleArr.length > 0) {
+      const events = chronicleArr.slice().reverse();
+      chronicleList.innerHTML = events.map(evt => {
+        const d = evt?.timestamp ? new Date(evt.timestamp) : null;
+        const dateLabel = (d && !isNaN(d.getTime())) ? d.toLocaleString() : String(evt?.timestamp || "");
+        const typeLabel = String(evt?.eventType || "EVENT").replace(/_/g, " ");
+
+        const bodyParts = [];
+        if (evt?.inputNotes) bodyParts.push("Notes: " + evt.inputNotes);
+        if (evt?.extractedContent) bodyParts.push("Captured Media/Audio: " + evt.extractedContent);
+        const bodyText = bodyParts.join("\n") || "Media or capture logged.";
+
+        const rawTx = String(evt?.transcriptUrl || "").trim();
+        const rawMedia = String(evt?.mediaUrl || "").trim();
+        const extraUrls = Array.isArray(evt?.extraMediaUrls)
+          ? evt.extraMediaUrls.map(u => String(u || "").trim()).filter(u => /^https?:\/\//i.test(u))
+          : [];
+        const mediaLinks = [];
+        if (/^https?:\/\//i.test(rawTx)) {
+          mediaLinks.push(`<a class="btn-pill push" href="${safeEscape(rawTx)}" target="_blank" rel="noopener noreferrer">📄 Transcript (.txt)</a>`);
+        }
+        if (/^https?:\/\//i.test(rawMedia)) {
+          mediaLinks.push(`<a class="btn-pill" href="${safeEscape(rawMedia)}" target="_blank" rel="noopener noreferrer">📎 Open Event Media</a>`);
+        }
+        extraUrls.forEach((eu, eIdx) => {
+          mediaLinks.push(`<a class="btn-pill" href="${safeEscape(eu)}" target="_blank" rel="noopener noreferrer">📎 Open Media #${eIdx + 2}</a>`);
+        });
+        const mediaHtml = mediaLinks.length
+          ? `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">${mediaLinks.join("")}</div>`
+          : "";
+
+        return `
+          <div class="chronicle-item">
+            <div class="chronicle-meta">
+              <span>${safeEscape(typeLabel)}</span>
+              <span style="color: var(--text-muted); font-weight: 400;">${safeEscape(dateLabel)}</span>
+            </div>
+            <div class="chronicle-text">${safeEscape(bodyText)}</div>
+            ${mediaHtml}
+          </div>
+        `;
+      }).join("");
+      chronicleBox.style.display = "block";
+    } else {
+      chronicleList.innerHTML = "";
+      chronicleBox.style.display = "none";
+    }
+  }
+
+  function normEntityCompare_(v) {
+    return String(v || "").replace(/[.\-_]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  }
+
+  async function toggleServerCommitmentStatus(checkboxEl) {
+    if (!checkboxEl || checkboxEl.disabled) return;
+    const reqScoutId = String(checkboxEl.dataset.scoutId || window.currentScoutId || "").trim();
+    const eventId = String(checkboxEl.dataset.eventId || "").trim();
+    const commitIdx = Number(checkboxEl.dataset.commitIdx);
+    if (!reqScoutId || !eventId || isNaN(commitIdx) || commitIdx < 0) return;
+
+    const nextDone = Boolean(checkboxEl.checked);
+    const nextStatus = nextDone ? "DONE" : "OPEN";
+    const rowEl = checkboxEl.closest(".commit-item");
+
+    checkboxEl.disabled = true;
+    if (rowEl) rowEl.classList.toggle("done", nextDone);
+
+    try {
+      const res = await postScoutApi({
+        action: "updateCommitmentStatus",
+        scoutId: reqScoutId,
+        eventId: eventId,
+        commitIdx: commitIdx,
+        status: nextStatus
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || "Failed to update commitment.");
+      if (window.currentScoutId !== reqScoutId) return;
+
+      if (res.entityMeta) window._currentProfileMeta = res.entityMeta;
+      if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(res);
+      if (Array.isArray(res.chronicle)) {
+        renderChronicleList_(res.chronicle);
+        renderPhase4Insights_({ scoutId: reqScoutId, chronicle: res.chronicle, entityMeta: res.entityMeta });
+      }
+      updateWorkspaceTabBadges_({ chronicle: res.chronicle, entityMeta: res.entityMeta });
+      if (typeof syncActionQueueAfterCommitment_ === "function") {
+        syncActionQueueAfterCommitment_(reqScoutId, eventId, commitIdx, nextStatus);
+      }
+      if (typeof showToast === "function") showToast(nextDone ? "✅ Commitment marked Done!" : "↩️ Commitment reopened.");
+    } catch (err) {
+      checkboxEl.checked = !nextDone;
+      if (rowEl) rowEl.classList.toggle("done", !nextDone);
+      alert("⚠️ Commitment sync notice: " + (err && err.message ? err.message : err));
+    } finally {
+      checkboxEl.disabled = false;
+    }
+  }
+
+  function spawnLeadFromEntity(entityName, entityContext) {
+    const cleanName = String(entityName || "").trim();
+    if (!cleanName) return;
+    if (typeof switchView === "function") switchView("intake");
+    if (typeof setIntakeMode === "function") setIntakeMode("NEW");
+    if (typeof clearAllMediaAttachments === "function") clearAllMediaAttachments();
+    const notesEl = document.getElementById("fieldNotes");
+    if (notesEl) {
+      const ctx = String(entityContext || "").trim();
+      notesEl.value = ctx ? `${cleanName} — ${ctx}` : cleanName;
+      notesEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      notesEl.focus();
+    }
+    if (typeof showToast === "function") showToast(`➕ Pre-filled intake for ${cleanName}.`);
+  }
+
+  function renderEntityChipsDom_(entities, reqScoutId) {
+    const box = document.getElementById("resEntitiesBox");
+    const listEl = document.getElementById("resEntitiesList");
+    if (!box || !listEl || window.currentScoutId !== reqScoutId) return;
+
+    if (!Array.isArray(entities) || entities.length === 0) {
+      listEl.innerHTML = "";
+      box.style.display = "none";
+      return;
+    }
+
+    const safeEscape = (typeof escapeHtml === "function")
+      ? escapeHtml
+      : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+    const loadedList = (typeof cachedCandidates !== "undefined" && Array.isArray(cachedCandidates)) ? cachedCandidates : [];
+
+    const selfNameNorm = normEntityCompare_(document.getElementById("resName")?.innerText || "");
+
+    listEl.innerHTML = entities.map(ent => {
+      const nameStr = String((ent && ent.name) || "").trim();
+      if (!nameStr) return "";
+      const ctxStr = String((ent && ent.context) || "").trim();
+      const typeStr = String((ent && ent.type) || "").trim();
+      const normName = normEntityCompare_(nameStr);
+      if (!normName || normName === "claudio" || (selfNameNorm && normName === selfNameNorm)) return "";
+      let matchedCand = normName
+        ? loadedList.find(c => c && c.scoutId !== reqScoutId && normEntityCompare_(c.fullName) === normName)
+        : null;
+      if (!matchedCand && normName && window._entityCloudSearchCache && window._entityCloudSearchCache[normName]) {
+        const cachedMatch = window._entityCloudSearchCache[normName];
+        if (cachedMatch && cachedMatch.scoutId !== reqScoutId) matchedCand = cachedMatch;
+      }
+
+      if (matchedCand) {
+        return `<button type="button" class="entity-chip linked" data-scout-id="${safeEscape(matchedCand.scoutId)}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true })" title="${safeEscape(ctxStr || matchedCand.fullName)}">📂 ${safeEscape(nameStr)} (${safeEscape(matchedCand.scoutId)})</button>`;
+      }
+      return `<button type="button" class="entity-chip" data-name="${safeEscape(nameStr)}" data-context="${safeEscape(ctxStr)}" onclick="spawnLeadFromEntity(this.dataset.name, this.dataset.context)" title="${safeEscape(ctxStr || typeStr)}">➕ ${safeEscape(nameStr)}${typeStr ? " · " + safeEscape(typeStr) : ""}</button>`;
+    }).filter(Boolean).join("");
+
+    box.style.display = listEl.innerHTML ? "block" : "none";
+  }
+
+  async function refreshMentionedEntitiesLinks_() {
+    const entities = Array.isArray(window._currentMentionedEntities) ? window._currentMentionedEntities : [];
+    const reqScoutId = String(window.currentScoutId || "").trim();
+    renderEntityChipsDom_(entities, reqScoutId);
+    if (!entities.length || !reqScoutId) return;
+
+    const loadedList = (typeof cachedCandidates !== "undefined" && Array.isArray(cachedCandidates)) ? cachedCandidates : [];
+    const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
+    if (!webAppUrl) return;
+
+    const toLookup = [];
+    entities.forEach(ent => {
+      if (!ent || toLookup.length >= 5) return;
+      const typeUpper = String(ent.type || "PERSON").toUpperCase();
+      const nameStr = String(ent.name || "").trim();
+      const normName = normEntityCompare_(nameStr);
+      if (typeUpper !== "PERSON" || nameStr.length < 3 || !normName) return;
+      const inRam = loadedList.some(c => c && c.scoutId !== reqScoutId && normEntityCompare_(c.fullName) === normName);
+      if (inRam || Object.prototype.hasOwnProperty.call(window._entityCloudSearchCache, normName)) return;
+      toLookup.push({ nameStr: nameStr, normName: normName });
+    });
+
+    if (!toLookup.length) return;
+
+    let updatedAny = false;
+    for (let i = 0; i < toLookup.length; i++) {
+      if (window.currentScoutId !== reqScoutId) return;
+      const item = toLookup[i];
+      try {
+        const res = await postScoutApi({ action: "searchScoutProfiles", query: item.nameStr });
+        if (window.currentScoutId !== reqScoutId) return;
+        const hit = (res && res.ok && Array.isArray(res.matches))
+          ? res.matches.find(m => m && m.scoutId !== reqScoutId && normEntityCompare_(m.fullName) === item.normName)
+          : null;
+        window._entityCloudSearchCache[item.normName] = hit || null;
+        if (hit) updatedAny = true;
+      } catch (eLook) {}
+    }
+
+    if (updatedAny && window.currentScoutId === reqScoutId) {
+      renderEntityChipsDom_(entities, reqScoutId);
+    }
+  }
+
+  function renderPhase4Insights_(data) {
+    const recBox = document.getElementById("resRecommendedMoveBox");
+    const recContent = document.getElementById("resRecommendedMoveContent");
+    const commBox = document.getElementById("resCommitmentsBox");
+    const commList = document.getElementById("resCommitmentsList");
+    const entBox = document.getElementById("resEntitiesBox");
+
+    if (recBox) recBox.style.display = "none";
+    if (commBox) commBox.style.display = "none";
+    if (entBox) entBox.style.display = "none";
+    window._currentMentionedEntities = [];
+
+    const chronicle = Array.isArray(data && data.chronicle) ? data.chronicle : [];
+    if (!chronicle.length) return;
+
+    const safeEscape = (typeof escapeHtml === "function")
+      ? escapeHtml
+      : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+    let latestRec = null;
+    let latestSerpConf = "";
+    const allCommitments = [];
+    const seenEnts = {};
+    const collectedEnts = [];
+    const selfNameNorm = normEntityCompare_((data && (data.name || data.fullName)) || document.getElementById("resName")?.innerText || "");
+    chronicle.forEach(ev => {
+      if (!ev || typeof ev !== "object") return;
+      if (ev.recommendedAction && typeof ev.recommendedAction === "object" && ev.recommendedAction.best_choice) {
+        latestRec = ev.recommendedAction;
+        latestSerpConf = String(ev.serpMatchConfidence || "").trim();
+      }
+      if (Array.isArray(ev.commitments)) {
+        ev.commitments.forEach((cm, cIdx) => {
+          if (cm && cm.action) {
+            allCommitments.push({
+              scoutId: String((data && data.scoutId) || window.currentScoutId || ""),
+              eventId: String(ev.eventId || ""),
+              commitIdx: cIdx,
+              isDone: String(cm.status || "OPEN").toUpperCase() === "DONE",
+              owner: String(cm.owner || "Team").trim(),
+              action: String(cm.action).trim(),
+              due: String(cm.due_hint || "").trim()
+            });
+          }
+        });
+      }
+      if (Array.isArray(ev.mentionedEntities)) {
+        ev.mentionedEntities.forEach(en => {
+          const nm = String((en && en.name) || "").trim();
+          const nk = normEntityCompare_(nm);
+          if (nm && nk && nk !== "claudio" && (!selfNameNorm || nk !== selfNameNorm) && !seenEnts[nk]) {
+            seenEnts[nk] = true;
+            collectedEnts.push(en);
+          }
+        });
+      }
+    });
+
+    if (recBox && recContent && latestRec) {
+      const alts = Array.isArray(latestRec.alternatives) ? latestRec.alternatives.filter(Boolean) : [];
+      recContent.innerHTML =
+        `<div><strong>${safeEscape(latestRec.best_choice)}</strong>` +
+        (latestRec.best_channel ? ` <span class="vector-tag" style="margin-left:6px;">${safeEscape(latestRec.best_channel)}</span>` : "") +
+        (latestRec.confidence != null ? ` <span style="font-size:0.75rem;color:var(--text-muted);">(${safeEscape(latestRec.confidence)}% conf.)</span>` : "") +
+        (latestSerpConf ? ` <span style="font-size:0.75rem;color:var(--text-muted);">· Web: ${safeEscape(latestSerpConf === "NONE" ? "None" : latestSerpConf)}</span>` : "") +
+        `</div>` +
+        (latestRec.optimal_timing ? `<div style="font-size:0.78rem;color:var(--gold);margin-top:4px;">⏱️ Timing: ${safeEscape(latestRec.optimal_timing)}</div>` : "") +
+        (latestRec.rationale ? `<div style="font-size:0.82rem;color:#cbd5e1;margin-top:4px;">${safeEscape(latestRec.rationale)}</div>` : "") +
+        (alts.length ? `<div style="font-size:0.76rem;color:var(--text-muted);margin-top:6px;">Alternatives: ${alts.map(a => safeEscape(a)).join(" · ")}</div>` : "");
+      recBox.style.display = "block";
+    }
+
+    if (commBox && commList && allCommitments.length > 0) {
+      commList.innerHTML = allCommitments.map(cm => {
+        const disabledAttr = !cm.eventId ? 'disabled title="Legacy commitment missing eventId"' : "";
+        return `
+          <label class="commit-item${cm.isDone ? " done" : ""}">
+            <input type="checkbox" data-scout-id="${safeEscape(cm.scoutId)}" data-event-id="${safeEscape(cm.eventId)}" data-commit-idx="${cm.commitIdx}" ${cm.isDone ? "checked" : ""} ${disabledAttr} onchange="toggleServerCommitmentStatus(this)">
+            <span><b>${safeEscape(cm.owner)}:</b> ${safeEscape(cm.action)}${cm.due ? ` <em style="color:var(--gold);">(${safeEscape(cm.due)})</em>` : ""}</span>
+          </label>
+        `;
+      }).join("");
+      commBox.style.display = "block";
+    }
+
+    window._currentMentionedEntities = collectedEnts;
+    refreshMentionedEntitiesLinks_();
+  }
+  
+  // =========================================================================
+  // 🎯 CANDIDATE PROFILE RENDERER (Hardened Production · Crash-Safe)
+  // Scope-Synchronized · Null-Shielded · Audio Teardown · Safe Array Mutate
+  // =========================================================================
+  function renderCandidateProfile(data, options = {}) {
+  if (!data || typeof data !== "object") return;
+
+  // 🛡️ Synchronize Global & Lexical Scopes
+  window.currentScoutId = data.scoutId || "";
+  const prevActiveSid = window._activeChatScoutId || "";
+  window._currentProfileDomain = String(data.primaryDomain || "GENERAL").trim().toUpperCase();
+  window._currentProfileMeta = (data.entityMeta && typeof data.entityMeta === "object") ? data.entityMeta : {};
+  if (options && options.initialTab) {
+    window._activeWorkspaceTab = options.initialTab;
+  } else if (data.scoutId && data.scoutId !== prevActiveSid) {
+    window._activeWorkspaceTab = "intel";
+  }
+
+  if (data.scoutId && data.scoutId !== prevActiveSid) {
+    window._activeChatHistory = [];
+    const chatMsgEl = document.getElementById("chatMessages");
+    if (chatMsgEl) chatMsgEl.innerHTML = "";
+    const chatFollowEl = document.getElementById("chatFollowUps");
+    if (chatFollowEl) chatFollowEl.innerHTML = "";
+    const chatWebCb = document.getElementById("chatRunWebCheck");
+    if (chatWebCb) chatWebCb.checked = false;
+    const chatWebIn = document.getElementById("chatWebQuery");
+    if (chatWebIn) { chatWebIn.value = ""; chatWebIn.style.display = "none"; }
+    const chatQIn = document.getElementById("chatQuestionInput");
+    if (chatQIn) chatQIn.value = "";
+ const briefBox = document.getElementById("preMeetingBriefBox");
+      if (briefBox) briefBox.style.display = "none";
+      const briefContent = document.getElementById("preMeetingBriefContent");
+      if (briefContent) briefContent.innerHTML = "";
+      if (typeof toggleFeedbackWhyBox === "function") toggleFeedbackWhyBox(false);
+    }
+    window._activeChatScoutId = data.scoutId || "";
+  if (typeof currentScoutId !== "undefined") currentScoutId = window.currentScoutId;
+  if (typeof currentGatewayUrl !== "undefined") currentGatewayUrl = data.gatewayUrl || "";
+    if (typeof currentScreenerOwnerUrl !== "undefined") currentScreenerOwnerUrl = String(data.screenerOwnerUrl || "").trim();
+  if (typeof currentEmail !== "undefined") {
+    currentEmail = (data.email && !/^(unknown|unknown@example\.com)$/i.test(data.email)) ? data.email : "";
+  }
+  if (typeof currentPhone !== "undefined") currentPhone = data.phone || "";
+  if (typeof activeDrafts !== "undefined") activeDrafts = data.drafts || {};
+
+  // 🛡️ Only invalidate pipeline cache after writes, NOT when opening from Pipeline
+    if (!options.preservePipelineCache && typeof cachedCandidates !== "undefined" && Array.isArray(cachedCandidates)) {
+      cachedCandidates.length = 0;
+      if (typeof pipelineTotalCount !== "undefined") pipelineTotalCount = 0;
+      if (typeof pipelineNextOffset !== "undefined") pipelineNextOffset = 0;
+      if (typeof pipelineHasMore !== "undefined") pipelineHasMore = false;
+    }
+
+  // 🛡️ Safe inline fallback for HTML escaping
+  const safeEscape = (typeof escapeHtml === "function")
+    ? escapeHtml
+    : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  // Workspace Toolbar Buttons (Back to Pipeline & Vault Link)
+  const backBtn = document.getElementById("btnBackToPipeline");
+  if (backBtn) {
+    backBtn.style.display = options.fromPipeline ? "inline-flex" : "none";
+  }
+
+  const ownerLinkBtn = document.getElementById("btnCopyOwnerScreener");
+    if (ownerLinkBtn) {
+      ownerLinkBtn.style.display = /^https?:\/\//i.test(currentScreenerOwnerUrl) ? "inline-flex" : "none";
+    }
+
+    const vaultLink = document.getElementById("resVaultLink");
+  if (vaultLink) {
+    const rawVault = String(data.vaultAssetUrl || "").trim();
+    if (/^https?:\/\//i.test(rawVault)) {
+      vaultLink.href = rawVault;
+      vaultLink.style.display = "inline-flex";
+    } else {
+      vaultLink.href = "#";
+      vaultLink.style.display = "none";
+    }
+  }
+
+  // 🛡️ Null-Safe Header Elements
+  const nameEl = document.getElementById("resName");
+  if (nameEl) nameEl.innerText = data.name || "Identified Contact";
+
+  const profMeta = window._currentProfileMeta || {};
+  const isAlreadyPromoted = String(data.engagementStage || data.nurtureStatus || "").trim().toUpperCase() === "PROMOTED";
+  const isCastingLead = Boolean(profMeta.isCastingLead) || isAlreadyPromoted;
+  const domainStr = String(window._currentProfileDomain || "GENERAL").replace(/_/g, " ");
+
+  const domChip = document.getElementById("resDomainChip");
+  if (domChip) {
+    domChip.innerText = isCastingLead ? `${domainStr} · 🎭 Casting` : domainStr;
+    domChip.classList.toggle("casting", isCastingLead);
+  }
+
+  const metaEl = document.getElementById("resMeta");
+  if (metaEl) {
+    const metaParts = [];
+    if (data.handle) metaParts.push(data.handle);
+    if (data.email && !/^(unknown|unknown@example\.com)$/i.test(data.email)) metaParts.push(data.email);
+    if (data.phone && !/^[\s+\-().0]+$/.test(data.phone)) metaParts.push(data.phone);
+    if (data.engagementStage) metaParts.push(data.engagementStage);
+    metaEl.innerText = metaParts.join(" · ") || "Direct Contact Tracked";
+  }
+
+  const badge = document.getElementById("resBadge");
+  if (badge) {
+    const score = data.potentialScore ?? data.affinityScore ?? 50;
+    const tier = data.tier || "PROMISING_OPPORTUNITY";
+    const isInsufficient = String(profMeta.dataSufficiency || "").toUpperCase() === "INSUFFICIENT_DATA";
+    if (isInsufficient) {
+      badge.innerText = `Insufficient Data · ${score}%`;
+      badge.className = "badge badge-neutral";
+    } else {
+      badge.innerText = `${score}% Match · ${String(tier).replace(/_/g, " ")}`;
+      badge.className = "badge " + (score >= 80 ? "badge-priority" : "badge-promising");
+    }
+  }
+
+  if (typeof renderFeedbackUi_ === "function") renderFeedbackUi_(profMeta);
+
+  const editPanel = document.getElementById("contactEditPanel");
+  if (editPanel) editPanel.style.display = "none";
+
+  const cleanField = v => {
+    const s = String(v || "").trim();
+    return /^(unknown|unknown@example\.com|n\/a|none|null)$/i.test(s) ? "" : s;
+  };
+  const editNameEl = document.getElementById("editName");
+  const editHandleEl = document.getElementById("editHandle");
+  const editEmailEl = document.getElementById("editEmail");
+  const editPhoneEl = document.getElementById("editPhone");
+  const editStageEl = document.getElementById("editStage");
+  const editDomainEl = document.getElementById("editPrimaryDomain");
+  const editCastEl = document.getElementById("editCastingToggle");
+  const editSecEmEl = document.getElementById("editSecondaryEmails");
+  const editSecHdEl = document.getElementById("editSecondaryHandles");
+  const editSecPhEl = document.getElementById("editSecondaryPhones");
+
+  if (editNameEl) editNameEl.value = String(data.name || "").trim();
+  if (editHandleEl) editHandleEl.value = cleanField(data.handle);
+  if (editEmailEl) editEmailEl.value = cleanField(data.email);
+  if (editPhoneEl) {
+    const p = cleanField(data.phone);
+    editPhoneEl.value = /^[\s+\-().0]+$/.test(p) ? "" : p;
+  }
+  if (editDomainEl) editDomainEl.value = String(window._currentProfileDomain || "GENERAL");
+  if (editCastEl) editCastEl.checked = isCastingLead;
+  if (editSecEmEl) editSecEmEl.value = Array.isArray(profMeta.secondaryEmails) ? profMeta.secondaryEmails.join(", ") : "";
+  if (editSecHdEl) editSecHdEl.value = Array.isArray(profMeta.secondaryHandles) ? profMeta.secondaryHandles.join(", ") : "";
+  if (editSecPhEl) editSecPhEl.value = Array.isArray(profMeta.secondaryPhones) ? profMeta.secondaryPhones.join(", ") : "";
+
+  if (editStageEl) {
+    const st = String(data.engagementStage || "").trim().toUpperCase();
+    const promotedOpt = editStageEl.querySelector('option[value="PROMOTED"]');
+    if (promotedOpt) {
+      promotedOpt.disabled = (st !== "PROMOTED");
+      promotedOpt.innerText = (st === "PROMOTED") ? "PROMOTED" : "PROMOTED (Use ⚡ Push button)";
+    }
+    editStageEl.value = ["DISCOVERED", "CALIBRATED", "CONTACTED", "RESPONDED", "PROMOTED", "ARCHIVED"].includes(st) ? st : "";
+  }
+  const promoWsBtn = document.getElementById("btnPromoteWorkspace");
+  if (promoWsBtn) {
+    promoWsBtn.disabled = isAlreadyPromoted;
+    promoWsBtn.innerText = isAlreadyPromoted ? "✅ Promoted" : "⚡ Push to Audition Desk";
+    promoWsBtn.classList.toggle("push", isCastingLead && !isAlreadyPromoted);
+  }
+  const driveNoticeBox = document.getElementById("resDriveNoticeBox");
+if (driveNoticeBox) {
+  const dNotice = String(data.driveArchivalNotice || "").trim();
+  if (dNotice) {
+    driveNoticeBox.innerText = "⚠️ Drive Vault Archival Notice: " + dNotice;
+    driveNoticeBox.style.display = "block";
+  } else {
+    driveNoticeBox.innerText = "";
+    driveNoticeBox.style.display = "none";
+  }
+}
+
+let uiSerpConf = String(profMeta.serpMatchConfidence || "").trim().toUpperCase();
+if (!uiSerpConf && Array.isArray(data.chronicle)) {
+  for (let ci = data.chronicle.length - 1; ci >= 0; ci--) {
+    const evConf = String((data.chronicle[ci] && data.chronicle[ci].serpMatchConfidence) || "").trim().toUpperCase();
+    if (evConf) { uiSerpConf = evConf; break; }
+  }
+}
+const isAmbiguousWeb = ["LOW", "AMBIGUOUS", "REJECTED", "NONE"].indexOf(uiSerpConf) !== -1;
+
+// 1. Render Discovered Headshots Gallery (Suppress on LOW / AMBIGUOUS / REJECTED namesake hits)
+if (isAmbiguousWeb) {
+  const galEl = document.getElementById("resGallery");
+  if (galEl) {
+    galEl.innerHTML = "";
+    galEl.style.display = "none";
+  }
+} else if (typeof renderHeadshotGallery === "function") {
+  renderHeadshotGallery(data.imageUrls || [], "resGallery");
+}
+
+  // 2. Render Dynamic Competency Vectors
+  const vectorsEl = document.getElementById("resVectors");
+  if (vectorsEl) {
+    if (Array.isArray(data.vectors) && data.vectors.length > 0) {
+      vectorsEl.innerHTML = data.vectors
+        .map(v => `<span class="vector-tag">${safeEscape(String(v ?? "").replace(/_/g, " "))}</span>`)
+        .join("");
+      vectorsEl.style.display = "flex";
+    } else {
+      vectorsEl.style.display = "none";
+    }
+  }
+
+  // 3. Render Living Dossier Text
+  const dossierEl = document.getElementById("resDossier");
+  if (dossierEl) {
+    dossierEl.innerText = data.dossier || "Living entity chronicle updated.";
+  }
+
+  // 4. Render Active Directorial Probes
+  const probesBox = document.getElementById("resProbesBox");
+  const probesList = document.getElementById("resProbesList");
+  if (probesBox && probesList) {
+    if (Array.isArray(data.probes) && data.probes.length > 0) {
+      probesList.innerHTML = data.probes.map(p => {
+        const probeText = (typeof p === "string") ? p : (p?.suggested_human_experiment || p?.uncertainty || JSON.stringify(p));
+        return `<div class="probe-item">${safeEscape(probeText)}</div>`;
+      }).join("");
+      probesBox.style.display = "block";
+    } else {
+      probesBox.style.display = "none";
+    }
+  }
+
+  // 5. Render Cumulative Interaction Chronicle (Newest First)
+  renderChronicleList_(data.chronicle || []);
+  renderPhase4Insights_(data);
+const claimsBox = document.getElementById("resClaimsBox");
+  const claimsList = document.getElementById("resClaimsList");
+  if (claimsBox && claimsList) {
+    const claims = Array.isArray(profMeta.claimsToVerify) ? profMeta.claimsToVerify : [];
+    if (claims.length > 0) {
+      claimsList.innerHTML = claims.map(cl => {
+        const st = String((cl && cl.status) || "UNVERIFIED").toUpperCase();
+        const stCls = (st === "CONTRADICTION" || st === "CORROBORATED") ? st : "UNVERIFIED";
+        return `<div class="claim-row"><span class="claim-status ${stCls}">${safeEscape(st)}</span><b>${safeEscape(cl.claim || "")}</b>${cl.note ? ` — ${safeEscape(cl.note)}` : ""}</div>`;
+      }).join("");
+      claimsBox.style.display = "block";
+    } else {
+      claimsList.innerHTML = "";
+      claimsBox.style.display = "none";
+    }
+  }
+
+  const srcBox = document.getElementById("resSourcesBox");
+  const srcList = document.getElementById("resSourcesList");
+  const srcAudit = document.getElementById("resSourcesAudit");
+  if (srcBox && srcList) {
+    const rawSrcs = Array.isArray(profMeta.sourceLinks) ? profMeta.sourceLinks : [];
+    const validSrcs = rawSrcs.filter(s => s && /^https?:\/\//i.test(String(s.url || "").trim()));
+    const auditStr = String(profMeta.searchAuditStatus || "").trim();
+    if (srcAudit) srcAudit.innerText = auditStr ? `Search Audit: ${auditStr}` : "";
+    if (validSrcs.length > 0) {
+    const linksHtml = validSrcs.map(s => `<a class="btn-pill" href="${safeEscape(String(s.url).trim())}" target="_blank" rel="noopener noreferrer">🌐 ${safeEscape(String(s.title || s.url).slice(0, 48))}</a>`).join("");
+    if (isAmbiguousWeb) {
+      srcList.innerHTML = `<details class="sources-details"><summary>⚠️ Unverified / Ambiguous Web Hits (Namesake Risk — Tap to Inspect)</summary><div class="source-links-list" style="margin-top:8px;">${linksHtml}</div></details>`;
+    } else {
+      srcList.innerHTML = linksHtml;
+    }
+    srcBox.style.display = "block";
+    } else if (auditStr && auditStr !== "SKIPPED") {
+      srcList.innerHTML = `<span style="font-size:0.78rem;color:var(--text-muted);">No public web links matched (${safeEscape(auditStr)}).</span>`;
+      srcBox.style.display = "block";
+    } else {
+      srcList.innerHTML = "";
+      srcBox.style.display = "none";
+    }
+  }
+
+  updateWorkspaceTabBadges_({ chronicle: data.chronicle || [], entityMeta: profMeta });
+  applyWorkspaceTabUi_();
+    
+  // 🛡️ Reset Media Assets & UI via Hardened Helpers
+  if (typeof clearAllMediaAttachments === "function") clearAllMediaAttachments();
+
+  const statusEl = document.getElementById("captureStatus");
+  if (statusEl) statusEl.innerText = "Ready for next capture";
+
+  // Reveal Results View & Populate Default Channel
+  const resultsView = document.getElementById("resultsView");
+  if (resultsView) resultsView.style.display = "block";
+
+  if (typeof switchChannel === "function") {
+    switchChannel("whatsapp");
+  }
+  if (resultsView && !options.skipScroll) {
+  requestAnimationFrame(() => {
+    resultsView.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
+}
+  
+  // Human-in-the-Loop Message Editing
+  function switchChannel(channel) {
+    currentActiveChannel = channel;
+    document.querySelectorAll(".channel-tab").forEach(tab => tab.classList.remove("active"));
+    
+    if (channel === "whatsapp") document.getElementById("tabWa").classList.add("active");
+    if (channel === "instagram_dm") document.getElementById("tabIg").classList.add("active");
+    if (channel === "email") document.getElementById("tabEmail").classList.add("active");
+
+    const draftTextarea = document.getElementById("draftContent");
+    draftTextarea.value = activeDrafts[channel] || "";
+    updateWordCount();
+    updateLaunchButton();
+  }
+
+  function updateWordCount() {
+    const text = document.getElementById("draftContent").value.trim();
+    const count = text ? text.split(/\s+/).length : 0;
+    document.getElementById("wordCount").innerText = `${count} words`;
+    // Update in-memory copy so edits persist across tab switches
+    activeDrafts[currentActiveChannel] = document.getElementById("draftContent").value;
+    updateLaunchButton();
+  }
+
+  function updateLaunchButton() {
+    const btn = document.getElementById("btnLaunchApp");
+    const text = encodeURIComponent(document.getElementById("draftContent").value);
+
+    if (currentActiveChannel === "whatsapp") {
+      btn.className = "btn-action whatsapp";
+      btn.innerText = "📲 Open in WhatsApp";
+      btn.href = `https://api.whatsapp.com/send?text=${text}`;
+      btn.style.display = "block";
+    } else if (currentActiveChannel === "email") {
+      btn.className = "btn-action highlight";
+      btn.innerText = "✉️ Open in Mail Client";
+      // 🛡️ Pre-populate recipient email discovered by Gemini
+      btn.href = `mailto:${encodeURIComponent(currentEmail)}?subject=${encodeURIComponent("Women of Venice // Directorial Invitation")}&body=${text}`;
+      btn.style.display = "block";
+    } else {
+      btn.style.display = "none";
+    }
+  }
+
+  async function copyCurrentDraft() {
+    const text = document.getElementById("draftContent")?.value || "";
+    if (!text) {
+      showToast("Draft is empty.");
+      return;
+    }
+    try {
+      if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(text);
+      showToast("Copied draft to clipboard!");
+    } catch (err) {
+      window.prompt("Copy draft message:", text);
+    }
+  }
+
+  // Update CRM Lifecycle
+  async function markCandidateContacted() {
+    const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
+    if (!webAppUrl || !currentScoutId) return;
+
+    const stageSelect = document.getElementById("editStage");
+    const currentStage = String(stageSelect?.value || "").trim().toUpperCase();
+    if (currentStage === "PROMOTED" && !confirm("This candidate is already PROMOTED. Change Scout Desk stage back to CONTACTED?")) {
+      return;
+    }
+
+    const btn = document.querySelector('[onclick*="markCandidateContacted"]');
+    if (btn && btn.disabled) return;
+    const origText = btn ? btn.innerText : "✅ Mark Contacted";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerText = "⏳ Updating...";
+    }
+
+    try {
+      const res = await postScoutApi({
+        action: "updateNurtureStatus",
+        scoutId: currentScoutId,
+        newStatus: "CONTACTED"
+      });
+      if (!res || !res.ok) {
+        throw new Error((res && res.error) || "Failed to update status.");
+      }
+
+      if (stageSelect) stageSelect.value = "CONTACTED";
+      const promotedOpt = stageSelect?.querySelector('option[value="PROMOTED"]');
+      if (promotedOpt) {
+        promotedOpt.disabled = true;
+        promotedOpt.innerText = "PROMOTED (Use ⚡ Push button)";
+      }
+
+      const metaEl = document.getElementById("resMeta");
+      if (metaEl) {
+        const h = (document.getElementById("editHandle")?.value || "").trim();
+        const e = (document.getElementById("editEmail")?.value || "").trim();
+        const p = (document.getElementById("editPhone")?.value || "").trim();
+        metaEl.innerText = [h, e, p, "CONTACTED"].filter(Boolean).join(" · ") || "CONTACTED";
+      }
+
+      if (typeof currentScreenerOwnerUrl !== "undefined") currentScreenerOwnerUrl = "";
+      const wsOwnerBtn = document.getElementById("btnCopyOwnerScreener");
+      if (wsOwnerBtn) wsOwnerBtn.style.display = "none";
+      const wsPromoBtn = document.getElementById("btnPromoteWorkspace");
+      if (wsPromoBtn) {
+        wsPromoBtn.disabled = false;
+        wsPromoBtn.classList.add("push");
+        wsPromoBtn.innerText = "⚡ Push to Audition Desk";
+      }
+
+      const cached = (typeof findCandidateByScoutId === "function") ? findCandidateByScoutId(currentScoutId) : null;
+      if (cached) {
+        cached.engagementStage = "CONTACTED";
+        cached.nurtureStatus = "CONTACTED";
+        cached.screenerOwnerUrl = "";
+      }
+      if (res.entityMeta && typeof res.entityMeta === "object") {
+        window._currentProfileMeta = res.entityMeta;
+        if (cached) cached.entityMeta = res.entityMeta;
+      }
+      window._actionsLoadedOnce = false;
+      if (typeof applyPipelineFilters === "function" && Array.isArray(cachedCandidates) && cachedCandidates.length > 0) {
+        applyPipelineFilters();
+      }
+
+      showToast("Updated database status to CONTACTED.");
+    } catch (e) {
+      showToast("Error updating status: " + e.message);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerText = origText;
+      }
+    }
+  }
+
+function appendToCurrentWorkspaceProfile() {
+  if (!currentScoutId) return;
+  const currentName = document.getElementById("resName")?.innerText || "Selected Contact";
+  if (typeof setIntakeMode === "function") setIntakeMode("APPEND");
+  if (typeof selectProfileForAppend === "function") selectProfileForAppend(currentScoutId, currentName);
+  document.getElementById("profileSearchInput")?.blur();
+  document.getElementById("intakeView")?.scrollIntoView({ behavior: "smooth" });
+}
+
+  function toggleContactEditPanel(forceState) {
+    const panel = document.getElementById("contactEditPanel");
+    if (!panel) return;
+    const shouldShow = (typeof forceState === "boolean")
+      ? forceState
+      : (panel.style.display === "none" || !panel.style.display);
+    panel.style.display = shouldShow ? "block" : "none";
+  }
+
+  async function saveContactOverride() {
+    const btn = document.getElementById("btnSaveContact");
+    if (!btn || btn.disabled) return;
+
+    const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
+    const activeScoutId = (typeof currentScoutId !== "undefined" && currentScoutId)
+      ? currentScoutId
+      : (window.currentScoutId || "");
+
+    if (!webAppUrl || !activeScoutId) {
+      alert("Missing active scout profile or Web App URL in Settings.");
+      return;
+    }
+
+    const name = (document.getElementById("editName")?.value || "").trim();
+    const handle = (document.getElementById("editHandle")?.value || "").trim();
+    const email = (document.getElementById("editEmail")?.value || "").trim();
+    const phone = (document.getElementById("editPhone")?.value || "").trim();
+    const stageVal = (document.getElementById("editStage")?.value || "").trim();
+
+    if (!name) {
+      alert("Contact name cannot be empty.");
+      return;
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      alert("Please enter a valid email address (or leave it blank to clear).");
+      return;
+    }
+
+    const rawDomain = (document.getElementById("editPrimaryDomain")?.value || "").trim().toUpperCase().replace(/[^A-Z0-9_]/g, "_");
+    const primaryDomain = rawDomain || "GENERAL";
+    const isCastingLead = Boolean(document.getElementById("editCastingToggle")?.checked);
+    const secondaryEmails = (document.getElementById("editSecondaryEmails")?.value || "").trim();
+    const secondaryHandles = (document.getElementById("editSecondaryHandles")?.value || "").trim();
+    const secondaryPhones = (document.getElementById("editSecondaryPhones")?.value || "").trim();
+
+    const payload = {
+      action: "updateScoutProfile",
+      scoutId: activeScoutId,
+      name: name,
+      handle: handle,
+      email: email,
+      phone: phone,
+      primaryDomain: primaryDomain,
+      isCastingLead: isCastingLead,
+      secondaryEmails: secondaryEmails,
+      secondaryHandles: secondaryHandles,
+      secondaryPhones: secondaryPhones
+    };
+    if (stageVal) payload.engagementStage = stageVal;
+
+    btn.disabled = true;
+    const originalText = btn.innerText;
+    btn.innerText = "⏳ Saving...";
+
+    try {
+      const res = await postScoutApi(payload);
+      if (!res || !res.ok) throw new Error(res?.error || "Failed to update contact details.");
+
+      const isStillPromoted = String(res.engagementStage || "").trim().toUpperCase() === "PROMOTED";
+      const nextOwnerUrl = isStillPromoted ? String(res.screenerOwnerUrl || "").trim() : "";
+      if (typeof currentScreenerOwnerUrl !== "undefined") {
+        currentScreenerOwnerUrl = nextOwnerUrl;
+      }
+
+      if (typeof syncCandidateCacheFromProfileRes_ === "function") {
+        syncCandidateCacheFromProfileRes_(res);
+      }
+      window._actionsLoadedOnce = false;
+      if (typeof applyPipelineFilters === "function" && Array.isArray(cachedCandidates) && cachedCandidates.length > 0) {
+        applyPipelineFilters();
+      }
+      const backBtn = document.getElementById("btnBackToPipeline");
+      const wasFromPipeline = Boolean(backBtn && backBtn.style.display !== "none");
+
+      renderCandidateProfile(res, {
+        preservePipelineCache: true,
+        fromPipeline: wasFromPipeline,
+        skipScroll: true
+      });
+
+      if (typeof showToast === "function") {
+        showToast("Contact details & stage saved.");
+      }
+    } catch (err) {
+      alert("⚠️ Could not save contact details: " + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerText = originalText;
+    }
+  }
+  
+  // Index-safe handlers
+  async function copyCandidateLink(scoutId) {
+    const c = findCandidateByScoutId(scoutId);
+    if (!c || !c.gatewayUrl) {
+      showToast("No link available for this candidate.");
+      return;
+    }
+    try {
+      if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(c.gatewayUrl);
+      showToast("Link copied to clipboard!");
+    } catch (err) {
+      window.prompt("Copy candidate gateway link:", c.gatewayUrl);
+    }
+  }
+
+  async function copyOwnerUrlToClipboard_(url, successMsg) {
+    const cleanUrl = String(url || "").trim();
+    if (!/^https?:\/\//i.test(cleanUrl)) {
+      const msg = "Open Workspace or push to Audition Desk to load the Owner Screener link.";
+      if (typeof showToast === "function") {
+        showToast(msg);
+      } else {
+        alert(msg);
+      }
+      return;
+    }
+    try {
+      if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(cleanUrl);
+      if (typeof showToast === "function") showToast(successMsg || "🔗 Owner Screener Link copied! (Private ?cid=)");
+    } catch (err) {
+      window.prompt("Copy Private Owner Screener Link (send only to this candidate):", cleanUrl);
+    }
+  }
+
+  function copyOwnerScreenerLink() {
+    copyOwnerUrlToClipboard_(currentScreenerOwnerUrl, "🔗 Owner Screener Link copied! (Private ?cid=)");
+  }
+
+  function copyOwnerScreenerById(scoutId) {
+    const c = findCandidateByScoutId(scoutId);
+    if (!c) return;
+    copyOwnerUrlToClipboard_(c.screenerOwnerUrl || "", `🔗 Owner Screener Link copied for ${c.fullName || "candidate"}!`);
+  }
+  async function executePromoteCandidate_(scoutId, fullName, email, btnEl, onPromoteSuccess) {
+    if (btnEl && btnEl.disabled) return;
+
+    const cleanId = String(scoutId || "").trim();
+    const cleanName = String(fullName || "").trim();
+    const cleanEmail = String(email || "").trim().toLowerCase();
+
+    if (!cleanId || cleanId.indexOf("SCT_") !== 0) {
+      alert("Missing valid candidate Scout ID.");
+      return;
+    }
+    if (!cleanName || /^(Unknown Performer|Unknown Contact|Unknown Entity|Manual Review Required|Candidate|Contact)$/i.test(cleanName)) {
+      alert("Please set the candidate's real full name via Edit Contact & Stage before promoting.");
+      return;
+    }
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || /^unknown@|@(example\.(com|org|net)|test\.com)$/i.test(cleanEmail)) {
+      alert(`Cannot promote ${cleanName} yet: a real, valid contact email is required (use Edit Contact & Stage).`);
+      return;
+    }
+
+    const confirmed = confirm(
+      `Promote ${cleanName} (${cleanEmail}) to the Core Audition Desk?\n\n` +
+      `This will provision her record in PROSPECTS_CRM + Talent_Roster (appearing in review.html) and mark her PROMOTED.`
+    );
+    if (!confirmed) return;
+
+    const originalText = btnEl ? btnEl.innerText : "⚡ Push to Audition Desk";
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.innerText = "⏳ Pushing...";
+    }
+
+    const syncLocalPromotedState = (promotedRes) => {
+      const ownerUrl = String((promotedRes && promotedRes.screenerOwnerUrl) || "").trim();
+      const hasValidOwnerUrl = /^https?:\/\//i.test(ownerUrl);
+
+      const cleanDomId = safeDomId(cleanId);
+      if (Array.isArray(cachedCandidates)) {
+        const matchIdx = cachedCandidates.findIndex(item => item && item.scoutId === cleanId);
+        if (matchIdx !== -1) {
+          cachedCandidates[matchIdx].engagementStage = "PROMOTED";
+          cachedCandidates[matchIdx].nurtureStatus = "PROMOTED";
+          if (hasValidOwnerUrl) {
+            cachedCandidates[matchIdx].screenerOwnerUrl = ownerUrl;
+          }
+        }
+      }
+      if (hasValidOwnerUrl) {
+        const cardOwnerBtn = document.getElementById(`ownerLinkBtn_${cleanDomId}`);
+        if (cardOwnerBtn) cardOwnerBtn.style.display = "inline-flex";
+      }
+      const cardBtn = document.getElementById(`promoteBtn_${cleanDomId}`);
+      if (cardBtn) {
+        cardBtn.disabled = true;
+        cardBtn.classList.remove("push");
+        cardBtn.innerText = "✅ Promoted";
+      }
+
+      const activeWsId = (typeof currentScoutId !== "undefined" && currentScoutId)
+        ? currentScoutId
+        : (window.currentScoutId || "");
+      if (activeWsId === cleanId) {
+        if (hasValidOwnerUrl && typeof currentScreenerOwnerUrl !== "undefined") {
+          currentScreenerOwnerUrl = ownerUrl;
+        }
+        const wsOwnerBtn = document.getElementById("btnCopyOwnerScreener");
+        if (wsOwnerBtn && (hasValidOwnerUrl || /^https?:\/\//i.test(currentScreenerOwnerUrl || ""))) {
+          wsOwnerBtn.style.display = "inline-flex";
+        }
+        const wsBtn = document.getElementById("btnPromoteWorkspace");
+        if (wsBtn) {
+          wsBtn.disabled = true;
+          wsBtn.classList.remove("push");
+          wsBtn.innerText = "✅ Promoted";
+        }
+        const stageSelect = document.getElementById("editStage");
+        if (stageSelect) stageSelect.value = "PROMOTED";
+
+        const metaEl = document.getElementById("resMeta");
+        if (metaEl) {
+          const h = (document.getElementById("editHandle")?.value || "").trim();
+          const e = (document.getElementById("editEmail")?.value || cleanEmail).trim();
+          const p = (document.getElementById("editPhone")?.value || "").trim();
+          const metaParts = [h, e, p, "PROMOTED"].filter(Boolean);
+          if (metaParts.length > 0) metaEl.innerText = metaParts.join(" · ");
+        }
+      }
+
+      if (typeof onPromoteSuccess === "function") onPromoteSuccess(promotedRes);
+    };
+
+    try {
+      const res = await postScoutApi({
+        action: "promoteScoutToCRM",
+        scoutId: cleanId
+      });
+
+      if (!res || !res.ok) {
+        const errMsg = (res && res.error) ? res.error : "Promotion failed.";
+        if (/already been promoted/i.test(errMsg)) {
+          syncLocalPromotedState(res);
+        }
+        throw new Error(errMsg);
+      }
+
+      syncLocalPromotedState(res);
+      if (typeof showToast === "function") {
+        showToast(res.screenerOwnerUrl
+          ? `✅ ${res.name || cleanName} promoted! Owner Screener Link ready.`
+          : `✅ ${res.name || cleanName} promoted to Audition Desk!`);
+      }
+    } catch (err) {
+      alert("⚠️ Promotion notice: " + err.message);
+      if (btnEl && btnEl.innerText === "⏳ Pushing...") {
+        btnEl.disabled = false;
+        btnEl.innerText = originalText;
+      }
+    }
+  }
+
+  function promoteCandidateById(scoutId) {
+    const c = findCandidateByScoutId(scoutId);
+    if (!c) return;
+    const btn = document.getElementById(`promoteBtn_${safeDomId(c.scoutId)}`);
+    executePromoteCandidate_(c.scoutId, c.fullName, c.contactEmail, btn);
+  }
+
+  function promoteCurrentWorkspaceCandidate() {
+    const activeId = (typeof currentScoutId !== "undefined" && currentScoutId)
+      ? currentScoutId
+      : (window.currentScoutId || "");
+
+    const editPanel = document.getElementById("contactEditPanel");
+    if (editPanel && editPanel.style.display !== "none") {
+      const savedName = (document.getElementById("resName")?.innerText || "").trim();
+      const draftName = (document.getElementById("editName")?.value || "").trim();
+      const savedEmail = (typeof currentEmail !== "undefined" ? currentEmail : "").trim().toLowerCase();
+      const draftEmail = (document.getElementById("editEmail")?.value || "").trim().toLowerCase();
+      if (draftName !== savedName || draftEmail !== savedEmail) {
+        alert("Please click '💾 Save Contact & Stage' first before pushing to Audition Desk.");
+        return;
+      }
+    }
+
+    const fullName = (document.getElementById("resName")?.innerText || "").trim();
+    const email = (
+      (typeof currentEmail !== "undefined" && currentEmail) ||
+      document.getElementById("editEmail")?.value ||
+      ""
+    ).trim();
+    const btn = document.getElementById("btnPromoteWorkspace");
+    executePromoteCandidate_(activeId, fullName, email, btn);
+  }
+
+  // ==========================================
+// LIVING CALIBRATION DISPATCHER (Hardened)
+// ==========================================
+async function submitCalibration() {
+  const inputEl = document.getElementById("calibrationInput");
+  const btn = document.getElementById("btnCalibrate");
+  if (!inputEl || !btn) return;
+  if (btn.disabled) return; // 🛡️ Prevent concurrent mobile double-tap upserts
+
+  const reflectionText = inputEl.value.trim();
+  if (!reflectionText) {
+    alert("Please enter a field observation, call note, or answer to the AI probes first.");
+    return;
+  }
+
+  const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
+  
+  const activeScoutId = (typeof currentScoutId !== "undefined" && currentScoutId)
+    ? currentScoutId
+    : (window.currentScoutId || "");
+
+  if (!webAppUrl || !activeScoutId) {
+    alert("Missing active scout profile or Web App URL in Settings.");
+    return;
+  }
+
+  btn.disabled = true;
+  const originalText = btn.innerText;
+  btn.innerText = "⏳ Recalibrating Entity Chronicle...";
+
+  const profMeta = (window._currentProfileMeta && typeof window._currentProfileMeta === "object") ? window._currentProfileMeta : {};
+  const profIsCasting = Boolean(profMeta.isCastingLead);
+  const profDomain = String(window._currentProfileDomain || "GENERAL").trim().toUpperCase();
+
+  const payload = {
+    action: "intakeCandidate",
+    scoutId: activeScoutId,
+    eventType: "DIRECTORIAL_REFLECTION",
+    notes: reflectionText,
+    isCastingLead: profIsCasting,
+    primaryDomain: profDomain,
+    directedSector: profIsCasting ? "TALENT" : profDomain
+  };
+
+  try {
+    const res = await postScoutApi(payload);
+    if (!res || !res.ok) throw new Error(res?.error || "Failed to recalibrate profile.");
+
+    inputEl.value = "";
+    const profRes = res.candidate || res;
+    if (typeof syncCandidateCacheFromProfileRes_ === "function") {
+      syncCandidateCacheFromProfileRes_(profRes);
+    }
+    window._actionsLoadedOnce = false;
+    if (typeof applyPipelineFilters === "function" && Array.isArray(cachedCandidates) && cachedCandidates.length > 0) {
+      applyPipelineFilters();
+    }
+
+    const backBtn = document.getElementById("btnBackToPipeline");
+    const wasFromPipeline = Boolean(backBtn && backBtn.style.display !== "none");
+
+    if (typeof renderCandidateProfile === "function") {
+      renderCandidateProfile(profRes, {
+        preservePipelineCache: true,
+        fromPipeline: wasFromPipeline,
+        skipScroll: true
+      });
+    }
+    
+    if (typeof showToast === "function") {
+      showToast("Living profile recalibrated & chronicle updated!");
+    }
+  } catch (err) {
+    alert("⚠️ Calibration notice: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerText = originalText;
+  }
+}
+
+function renderArmedI8Banner_(session) {
+  const banner = document.getElementById("armedI8Banner");
+  if (!banner) return;
+
+  if (!session || !session.scoutId || (session.expiresAt && Number(session.expiresAt) <= Date.now())) {
+    window._armedSessionScoutId = "";
+    banner.style.display = "none";
+    return;
+  }
+
+  window._armedSessionScoutId = session.scoutId;
+  const nameEl = document.getElementById("armedI8Name");
+  const idEl = document.getElementById("armedI8Id");
+  const metaEl = document.getElementById("armedI8Meta");
+  if (nameEl) nameEl.innerText = session.name || "Contact";
+  if (idEl) idEl.innerText = `[${session.scoutId}]`;
+
+  if (metaEl) {
+    const parts = [];
+    parts.push(session.autoDisarm === false ? "Keep Armed (4h multi-part)" : "Auto-disarms after 1st recording");
+    if (session.expiresAt) {
+      const expStr = new Date(Number(session.expiresAt)).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      parts.push("Expires " + expStr);
+    }
+    if (session.focusPrompt) parts.push("Focus: " + session.focusPrompt);
+    metaEl.innerText = parts.join(" · ");
+  }
+
+  banner.style.display = "flex";
+}
+
+async function refreshArmedI8Banner() {
+  const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
+  if (!webAppUrl) return;
+  try {
+    const res = await postScoutApi({ action: "getArmedScoutSession" });
+    if (res && res.ok) {
+      renderArmedI8Banner_(res.armed ? res.session : null);
+    }
+  } catch (e) {}
+}
+
+function openArmI8Modal(explicitId, explicitName) {
+  const targetId = String(explicitId || window.currentScoutId || (typeof currentScoutId !== "undefined" ? currentScoutId : "") || "").trim();
+  if (!targetId || targetId.indexOf("SCT_") !== 0) {
+    alert("Open or select a candidate profile first.");
+    return;
+  }
+  const targetName = String(explicitName || document.getElementById("resName")?.innerText || "Contact").trim();
+  window._armTargetScoutId = targetId;
+
+  const nameEl = document.getElementById("armTargetName");
+  const idEl = document.getElementById("armTargetId");
+  const focusEl = document.getElementById("armFocusInput");
+  const keepCheck = document.getElementById("armKeepArmedCheck");
+  const btn = document.getElementById("btnConfirmArmI8");
+
+  if (nameEl) nameEl.innerText = targetName;
+  if (idEl) idEl.innerText = `[${targetId}]`;
+  if (focusEl) focusEl.value = (document.getElementById("analysisFocus")?.value || "").trim();
+  if (keepCheck) keepCheck.checked = false;
+  if (btn) { btn.disabled = false; btn.innerText = "🎙️ Arm i8 Now"; }
+
+  const modal = document.getElementById("armI8Modal");
+  if (modal) modal.style.display = "flex";
+}
+
+function closeArmI8Modal() {
+  const modal = document.getElementById("armI8Modal");
+  if (modal) modal.style.display = "none";
+  window._armTargetScoutId = "";
+}
+
+async function confirmArmI8Session() {
+  const btn = document.getElementById("btnConfirmArmI8");
+  if (!btn || btn.disabled) return;
+  const scoutId = String(window._armTargetScoutId || "").trim();
+  if (!scoutId || scoutId.indexOf("SCT_") !== 0) {
+    alert("Missing valid candidate Scout ID.");
+    return;
+  }
+
+  const focusPrompt = (document.getElementById("armFocusInput")?.value || "").trim();
+  const keepArmed = Boolean(document.getElementById("armKeepArmedCheck")?.checked);
+
+  btn.disabled = true;
+  btn.innerText = "⏳ Arming...";
+  try {
+    const res = await postScoutApi({
+      action: "armScoutSession",
+      scoutId: scoutId,
+      focusPrompt: focusPrompt,
+      autoDisarm: !keepArmed
+    });
+    if (!res || !res.ok) throw new Error((res && res.error) || "Failed to arm i8 session.");
+    renderArmedI8Banner_(res.session);
+    closeArmI8Modal();
+    if (typeof showToast === "function") {
+      showToast(`🎙️ i8 armed for ${res.session?.name || scoutId}!`);
+    }
+  } catch (err) {
+    alert("⚠️ Arm notice: " + (err && err.message ? err.message : err));
+  } finally {
+    btn.disabled = false;
+    btn.innerText = "🎙️ Arm i8 Now";
+  }
+}
+
+async function disarmI8Session() {
+  const btn = document.getElementById("btnDisarmI8");
+  if (btn && btn.disabled) return;
+  if (btn) { btn.disabled = true; btn.innerText = "Disarming..."; }
+  try {
+    const res = await postScoutApi({ action: "armScoutSession", disarm: true });
+    if (!res || !res.ok) throw new Error((res && res.error) || "Failed to disarm i8.");
+    renderArmedI8Banner_(null);
+    if (typeof showToast === "function") showToast("i8 disarmed.");
+  } catch (err) {
+    alert("⚠️ Disarm notice: " + (err && err.message ? err.message : err));
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerText = "✕ Disarm"; }
+  }
+}
+
+function openArmedI8Profile() {
+  if (!window._armedSessionScoutId) return;
+  if (typeof openDeepLinkedScoutProfile_ === "function") {
+    openDeepLinkedScoutProfile_(window._armedSessionScoutId);
+  }
+}
+
+// ==========================================
+// 💬 PHASE 4B: DUE DILIGENCE CHAT & PIN CONTROLLER
+// ==========================================
+function toggleChatWebQueryInput() {
+  const cb = document.getElementById("chatRunWebCheck");
+  const qEl = document.getElementById("chatWebQuery");
+  if (!qEl) return;
+  qEl.style.display = (cb && cb.checked) ? "block" : "none";
+}
+
+function appendChatBubble_(role, htmlContent) {
+  const box = document.getElementById("chatMessages");
+  if (!box) return;
+  const div = document.createElement("div");
+  div.className = "chat-bubble " + (role === "user" ? "user" : "assistant");
+  div.innerHTML = htmlContent;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+async function sendScoutChatMessage(presetQuestion) {
+  const btn = document.getElementById("btnSendChat");
+  const inputEl = document.getElementById("chatQuestionInput");
+  if (!btn || btn.disabled) return;
+
+  const activeScoutId = String(window.currentScoutId || (typeof currentScoutId !== "undefined" ? currentScoutId : "") || "").trim();
+  if (!activeScoutId || activeScoutId.indexOf("SCT_") !== 0) {
+    alert("Open a candidate dossier first.");
+    return;
+  }
+
+  const question = String(presetQuestion || (inputEl ? inputEl.value : "") || "").trim();
+  if (!question) {
+    alert("Please type a follow-up question first.");
+    if (inputEl) inputEl.focus();
+    return;
+  }
+
+  const safeEscape = (typeof escapeHtml === "function")
+    ? escapeHtml
+    : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+  const agentMode = document.getElementById("chatAgentMode")?.value || "STRATEGIST";
+  const runWebCheck = Boolean(document.getElementById("chatRunWebCheck")?.checked);
+  const webQuery = runWebCheck ? (document.getElementById("chatWebQuery")?.value || "").trim() : "";
+
+  const reqScoutId = activeScoutId;
+  const historySnapshot = Array.isArray(window._activeChatHistory) ? window._activeChatHistory.slice(-6) : [];
+
+  appendChatBubble_("user", safeEscape(question));
+  if (!presetQuestion && inputEl) inputEl.value = "";
+  const followBox = document.getElementById("chatFollowUps");
+  if (followBox) followBox.innerHTML = "";
+
+  btn.disabled = true;
+  const origLabel = btn.innerText;
+  btn.innerText = runWebCheck ? "🔍 Checking web & transcripts..." : "⏳ Thinking...";
+
+  try {
+    const res = await postScoutApi({
+      action: "askScoutDossier",
+      scoutId: reqScoutId,
+      question: question,
+      agentMode: agentMode,
+      runWebCheck: runWebCheck,
+      webQuery: webQuery,
+      chatHistory: historySnapshot
+    });
+
+    if (!res || !res.ok) {
+      throw new Error((res && res.error) || "Chat failed.");
+    }
+
+    // Abort rendering if user switched to a different candidate while Gemini was responding
+    if (window._activeChatScoutId !== reqScoutId) return;
+
+    if (!Array.isArray(window._activeChatHistory)) window._activeChatHistory = [];
+    window._activeChatHistory.push({ role: "user", text: question });
+    window._activeChatHistory.push({ role: "assistant", text: res.answer || "" });
+    if (window._activeChatHistory.length > 12) {
+      window._activeChatHistory = window._activeChatHistory.slice(-12);
+    }
+
+    const metaBits = [];
+    if (res.transcriptsLoaded > 0) metaBits.push(`📄 ${res.transcriptsLoaded} transcript(s)`);
+    if (res.webChecked) metaBits.push(res.webResultsFound ? "🌐 Web corroborated" : "🌐 Web checked (no new hits)");
+
+    const pinText = String(res.suggestedPin || res.answer || "").trim();
+    const bubbleHtml =
+      `<div>${safeEscape(res.answer || "")}</div>` +
+      (metaBits.length ? `<div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 6px;">${safeEscape(metaBits.join(" · "))}</div>` : "") +
+      (pinText ? `<div style="margin-top: 8px;"><button type="button" class="btn-pill push" data-pin="${safeEscape(pinText)}" onclick="pinChatInsight(this.dataset.pin, this)">📌 Pin to Chronicle</button></div>` : "");
+
+    appendChatBubble_("assistant", bubbleHtml);
+
+    if (followBox && Array.isArray(res.suggestedFollowUps) && res.suggestedFollowUps.length > 0) {
+      followBox.innerHTML = res.suggestedFollowUps.slice(0, 3).map(q => {
+        const cleanQ = String(q || "").trim();
+        if (!cleanQ) return "";
+        return `<button type="button" class="chat-chip" data-q="${safeEscape(cleanQ)}" onclick="sendScoutChatMessage(this.dataset.q)">${safeEscape(cleanQ)}</button>`;
+      }).filter(Boolean).join("");
+    }
+  } catch (err) {
+    if (window._activeChatScoutId === reqScoutId) {
+      appendChatBubble_("assistant", `<span style="color: var(--red);">⚠️ ${safeEscape(err && err.message ? err.message : err)}</span>`);
+      if (!presetQuestion && inputEl && !inputEl.value) inputEl.value = question;
+    }
+  } finally {
+    btn.disabled = false;
+    btn.innerText = origLabel;
+  }
+}
+
+async function pinChatInsight(noteText, btnEl) {
+  if (btnEl && btnEl.disabled) return;
+  const activeScoutId = String(window.currentScoutId || (typeof currentScoutId !== "undefined" ? currentScoutId : "") || "").trim();
+  const cleanNote = String(noteText || "").trim();
+  if (!activeScoutId || activeScoutId.indexOf("SCT_") !== 0 || !cleanNote) return;
+
+  const reqScoutId = activeScoutId;
+  const origText = btnEl ? btnEl.innerText : "📌 Pin to Chronicle";
+  if (btnEl) { btnEl.disabled = true; btnEl.innerText = "⏳ Pinning..."; }
+
+  try {
+    const res = await postScoutApi({
+      action: "pinScoutNote",
+      scoutId: reqScoutId,
+      noteText: cleanNote,
+      source: "DUE_DILIGENCE_CHAT"
+    });
+    if (!res || !res.ok) throw new Error((res && res.error) || "Failed to pin note.");
+
+    if (window._activeChatScoutId === reqScoutId && Array.isArray(res.chronicle)) {
+      if (typeof renderChronicleList_ === "function") renderChronicleList_(res.chronicle);
+      if (typeof renderPhase4Insights_ === "function") renderPhase4Insights_({ scoutId: reqScoutId, chronicle: res.chronicle });
+    }
+if (window._activeChatScoutId === reqScoutId && Array.isArray(res.chronicle)) {
+      if (typeof updateWorkspaceTabBadges_ === "function") {
+        updateWorkspaceTabBadges_({ chronicle: res.chronicle, entityMeta: window._currentProfileMeta });
+      }
+    }
+    const cached = (typeof findCandidateByScoutId === "function") ? findCandidateByScoutId(reqScoutId) : null;
+    if (cached && Array.isArray(res.chronicle)) {
+      cached.eventChronicle = res.chronicle;
+    }
+
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.classList.remove("push");
+      btnEl.innerText = "✅ Pinned";
+    }
+    if (typeof showToast === "function") showToast("📌 Insight pinned to Chronicle!");
+  } catch (err) {
+    alert("⚠️ Pin notice: " + (err && err.message ? err.message : err));
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerText = origText;
+    }
+  }
+}
+
+
