@@ -1,0 +1,390 @@
+// ==========================================
+  // SHARED FRONTEND STATE (Loaded 1st)
+  // ==========================================
+  let activeDrafts = { whatsapp: "", instagram_dm: "", email: "" };
+  let currentScoutId = "";
+  let currentGatewayUrl = "";
+  let currentScreenerOwnerUrl = "";
+  let currentPhone = "";
+  let currentActiveChannel = "whatsapp";
+  let photoAssetBase64 = null;
+  let photoMimeType = "image/jpeg";
+  let audioAssetBase64 = null;
+  let audioMimeType = "audio/wav";
+  let mediaRecorder = null;
+  let audioChunks = [];
+
+  const MAX_RAW_MEDIA_BYTES = 7.5 * 1024 * 1024;
+  const MAX_AUDIO_RECORD_MS = 300000; // 5 minutes
+  window._step1ExtraFiles = [];
+  window._currentProfileDomain = "GENERAL";
+  window._currentProfileMeta = {};
+  window._activeWorkspaceTab = "intel";
+
+  let intakeMode = "NEW"; // 'NEW' or 'APPEND'
+  let selectedAppendScoutId = "";
+  let selectedAppendName = "";
+  let searchDebounceTimer = null;
+  let activeSearchToken = 0;
+  let lastAutocompleteMatches = [];
+
+  let activeMediaStream = null;
+  let activeAudioObjectUrl = null;
+  let activeWavRecorder = null;
+  let isAudioBusy = false; // Prevents race conditions during permission or encoding
+  let audioMaxTimer = null;
+  let audioElapsedTimer = null;
+  let audioRecordStartedAt = 0;
+
+  let currentEmail = ""; // State variable for email pre-population
+  window._activeChatScoutId = "";
+  window._activeChatHistory = [];
+  window._currentMentionedEntities = [];
+  window._entityCloudSearchCache = {};
+  window._workspaceExpandAll = false;
+  try { window._workspaceExpandAll = localStorage.getItem("wov_ws_expand_all") === "1"; } catch (eEx) {}
+
+  let cachedCandidates = [];
+  let pipelineTotalCount = 0;
+  let pipelineNextOffset = 0;
+  let pipelineHasMore = false;
+  let isFetchingPipeline = false;
+  let pipelineFilterState = { search: "", stage: "ALL", tier: "ALL", sector: "ALL" };
+
+  let deleteArmTimers = {};
+
+  const WOV_OFFLINE_DB = "wov_scout_offline_db";
+  const WOV_OFFLINE_STORE = "pending_captures";
+  let isRetryingOfflineQueue = false;
+
+  window._mergePrimaryScoutId = "";
+  window._armTargetScoutId = "";
+  window._armedSessionScoutId = "";
+
+  let cachedActionQueue = { openCommitments: [], followUpNudges: [], queueReviewItems: [], notifStagingItems: [] };
+  let isFetchingActions = false;
+
+
+  function validateScoutWebAppUrl(rawUrl) {
+    const trimmed = String(rawUrl || "").trim();
+    if (!trimmed) {
+      return { ok: false, error: "Web App URL is required." };
+    }
+    let parsed;
+    try {
+      parsed = new URL(trimmed);
+    } catch (e) {
+      return { ok: false, error: "Invalid URL format. Paste the full https://script.google.com/.../exec URL." };
+    }
+    if (parsed.protocol !== "https:" || parsed.hostname !== "script.google.com") {
+      return { ok: false, error: "URL must start with https://script.google.com/..." };
+    }
+    const path = parsed.pathname;
+    if (path.includes("/macros/library/")) {
+      return { ok: false, error: "You pasted a /macros/library/ link. Deploy as a Web App and copy the /exec URL." };
+    }
+    if (/\/dev$/i.test(path)) {
+      return { ok: false, error: "You pasted a /dev test link. Use the production /exec URL." };
+    }
+    if (/\/edit$/i.test(path)) {
+      return { ok: false, error: "You pasted an Apps Script /edit link instead of the deployed /exec URL." };
+    }
+    if (!/^(\/macros\/s\/|\/a\/macros\/[^/]+\/s\/|\/a\/[^/]+\/macros\/s\/)[A-Za-z0-9_-]+\/exec$/i.test(path)) {
+      return { ok: false, error: "URL must be a deployed Apps Script Web App ending in /exec." };
+    }
+    return { ok: true, url: trimmed };
+  }
+
+  /**
+   * Centralized GAS Web App POST dispatcher:
+   * Enforces /exec URL guard, injects scoutKey if configured, and handles auth lockouts.
+   */
+  async function postScoutApi(payload, fetchOpts = {}) {
+    const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
+    const check = validateScoutWebAppUrl(webAppUrl);
+    if (!check.ok) {
+      openSettings(check.error);
+      throw new Error(check.error);
+    }
+
+    const scoutKey = (localStorage.getItem("wov_scout_key") || "").trim();
+    const bodyObj = Object.assign({}, payload);
+    if (scoutKey) bodyObj.scoutKey = scoutKey;
+
+    const reqInit = {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(bodyObj)
+    };
+    if (fetchOpts && fetchOpts.signal) reqInit.signal = fetchOpts.signal;
+
+    const resp = await fetch(check.url, reqInit);
+    const rawText = await resp.text();
+    let data = null;
+    try {
+      data = rawText ? JSON.parse(rawText) : null;
+    } catch (eParse) {
+      if (!resp.ok) throw new Error(`Server returned HTTP ${resp.status}.`);
+      throw new Error("Server returned non-JSON response (check /exec deployment or Google sign-in session).");
+    }
+    if (!resp.ok) {
+      throw new Error((data && data.error) || `Server returned HTTP ${resp.status}.`);
+    }
+    if (data && !data.ok && /unauthorized|access key/i.test(String(data.error || ""))) {
+      openSettings(data.error);
+    }
+    return data;
+  }
+
+  function openSettings(errorMsg = "", preserveInputs = false) {
+    const urlInput = document.getElementById("webAppUrl");
+    const keyInput = document.getElementById("scoutAccessKey");
+    const errEl = document.getElementById("settingsError");
+
+    if (!preserveInputs) {
+      if (urlInput) urlInput.value = (localStorage.getItem("wov_scout_url") || "").trim();
+      if (keyInput) keyInput.value = (localStorage.getItem("wov_scout_key") || "").trim();
+    }
+
+    if (errEl) {
+      if (errorMsg) {
+        errEl.innerText = errorMsg;
+        errEl.style.display = "block";
+      } else {
+        errEl.innerText = "";
+        errEl.style.display = "none";
+      }
+    }
+    document.getElementById("settingsModal").style.display = "flex";
+  }
+
+  function closeSettings() {
+    document.getElementById("settingsModal").style.display = "none";
+  }
+
+  function saveSettings() {
+    const url = (document.getElementById("webAppUrl")?.value || "").trim();
+    const key = (document.getElementById("scoutAccessKey")?.value || "").trim();
+    const check = validateScoutWebAppUrl(url);
+
+    if (!check.ok) {
+      openSettings(check.error, true);
+      return;
+    }
+
+    localStorage.setItem("wov_scout_url", check.url);
+    if (key) {
+      localStorage.setItem("wov_scout_key", key);
+    } else {
+      localStorage.removeItem("wov_scout_key");
+    }
+
+    closeSettings();
+    showToast("Configuration saved & verified.");
+    if (typeof fetchPipeline === "function") {
+      Promise.resolve(fetchPipeline(true)).then(okPipe => {
+        if (okPipe && typeof fetchActionQueue === "function") fetchActionQueue(true);
+      });
+    }
+    const pendingDeepId = (new URLSearchParams(window.location.search).get("scoutId") || "").trim().toUpperCase();
+    if (/^SCT_[A-Z0-9]{4,20}$/.test(pendingDeepId) && !window.currentScoutId && typeof openDeepLinkedScoutProfile_ === "function") {
+      openDeepLinkedScoutProfile_(pendingDeepId);
+    }
+   if (typeof refreshArmedI8Banner === "function") {
+      refreshArmedI8Banner();
+    } 
+    if (typeof consumePendingSharedTarget_ === "function") {
+      consumePendingSharedTarget_();
+    }
+  }
+  
+  function showToast(msg) {
+    const toast = document.getElementById("toast");
+    toast.innerText = msg;
+    toast.style.opacity = "1";
+    setTimeout(() => { toast.style.opacity = "0"; }, 2500);
+  }
+
+  function escapeHtml(str) {
+    return String(str || "").replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
+  }
+
+function isOfflineTransportError_(err) {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+  if (!err) return false;
+  if (err.name === "TypeError") return true;
+  const msg = String(err.message || err).toLowerCase();
+  return /failed to fetch|networkerror|load failed|network request failed|network error/.test(msg);
+}
+
+function openOfflineDb_() {
+  return new Promise((resolve) => {
+    if (typeof indexedDB === "undefined") { resolve(null); return; }
+    try {
+      const req = indexedDB.open(WOV_OFFLINE_DB, 1);
+      req.onupgradeneeded = function(e) {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains(WOV_OFFLINE_STORE)) {
+          db.createObjectStore(WOV_OFFLINE_STORE, { keyPath: "id", autoIncrement: true });
+        }
+      };
+      req.onsuccess = function(e) { resolve(e.target.result); };
+      req.onerror = function() { resolve(null); };
+    } catch (eIdb) {
+      resolve(null);
+    }
+  });
+}
+
+async function savePendingCaptureToIdb_(payload, label) {
+  const db = await openOfflineDb_();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(WOV_OFFLINE_STORE, "readwrite");
+      const store = tx.objectStore(WOV_OFFLINE_STORE);
+      store.add({
+        queuedAt: Date.now(),
+        displayLabel: String(label || "Capture").trim(),
+        payload: payload
+      });
+      tx.oncomplete = function() { db.close(); resolve(true); };
+      tx.onerror = function() { db.close(); resolve(false); };
+    } catch (ePut) {
+      try { db.close(); } catch (eC) {}
+      resolve(false);
+    }
+  });
+}
+
+async function getAllPendingCapturesFromIdb_() {
+  const db = await openOfflineDb_();
+  if (!db) return [];
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(WOV_OFFLINE_STORE, "readonly");
+      const store = tx.objectStore(WOV_OFFLINE_STORE);
+      const req = store.getAll();
+      req.onsuccess = function() {
+        const list = Array.isArray(req.result) ? req.result : [];
+        list.sort((a, b) => (a.queuedAt || 0) - (b.queuedAt || 0));
+        db.close();
+        resolve(list);
+      };
+      req.onerror = function() { db.close(); resolve([]); };
+    } catch (eGet) {
+      try { db.close(); } catch (eC) {}
+      resolve([]);
+    }
+  });
+}
+
+async function deletePendingCaptureFromIdb_(recordId) {
+  const db = await openOfflineDb_();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(WOV_OFFLINE_STORE, "readwrite");
+      tx.objectStore(WOV_OFFLINE_STORE).delete(recordId);
+      tx.oncomplete = function() { db.close(); resolve(); };
+      tx.onerror = function() { db.close(); resolve(); };
+    } catch (eDel) {
+      try { db.close(); } catch (eC) {}
+      resolve();
+    }
+  });
+}
+
+async function refreshOfflineQueueBanner() {
+  const banner = document.getElementById("offlineQueueBanner");
+  if (!banner) return;
+  const items = await getAllPendingCapturesFromIdb_();
+  if (!items.length) {
+    banner.style.display = "none";
+    return;
+  }
+  const titleEl = document.getElementById("offlineQueueTitle");
+  const subEl = document.getElementById("offlineQueueSub");
+  if (titleEl) {
+    titleEl.innerText = `📡 ${items.length} Pending Offline Capture${items.length > 1 ? "s" : ""}`;
+  }
+  if (subEl) {
+    const latest = items[items.length - 1];
+    subEl.innerText = `Latest queued: ${latest.displayLabel || "Field Capture"} — tap Retry when back online.`;
+  }
+  banner.style.display = "flex";
+}
+
+async function retryOfflineQueue() {
+  if (isRetryingOfflineQueue) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    showToast("Still offline — reconnect before retrying.");
+    return;
+  }
+
+  const items = await getAllPendingCapturesFromIdb_();
+  if (!items.length) {
+    await refreshOfflineQueueBanner();
+    return;
+  }
+
+  const retryBtn = document.getElementById("btnRetryOfflineQueue");
+  const clearBtn = document.getElementById("btnClearOfflineQueue");
+  isRetryingOfflineQueue = true;
+  if (retryBtn) { retryBtn.disabled = true; retryBtn.innerText = `⏳ Uploading (1/${items.length})...`; }
+  if (clearBtn) clearBtn.disabled = true;
+
+  let sentCount = 0;
+  let lastSuccessRes = null;
+
+  try {
+    for (let i = 0; i < items.length; i++) {
+      if (retryBtn) retryBtn.innerText = `⏳ Uploading (${i + 1}/${items.length})...`;
+      const item = items[i];
+      if (!item || !item.payload) {
+        if (item && item.id != null) await deletePendingCaptureFromIdb_(item.id);
+        continue;
+      }
+      const res = await postScoutApi(item.payload);
+      if (!res || !res.ok) {
+        throw new Error((res && res.error) || "Server rejected queued capture.");
+      }
+      await deletePendingCaptureFromIdb_(item.id);
+      sentCount++;
+      lastSuccessRes = res;
+    }
+
+    if (lastSuccessRes && typeof renderCandidateProfile === "function") {
+      renderCandidateProfile(lastSuccessRes);
+    }
+    if (sentCount > 0 && typeof showToast === "function") {
+      showToast(`✅ Uploaded ${sentCount} pending capture${sentCount > 1 ? "s" : ""}!`);
+    }
+  } catch (err) {
+    alert("⚠️ Offline queue retry paused: " + (err && err.message ? err.message : err));
+  } finally {
+    isRetryingOfflineQueue = false;
+    if (retryBtn) { retryBtn.disabled = false; retryBtn.innerText = "🔄 Retry Pending Upload"; }
+    if (clearBtn) clearBtn.disabled = false;
+    await refreshOfflineQueueBanner();
+  }
+}
+
+async function clearOfflineQueue() {
+  const items = await getAllPendingCapturesFromIdb_();
+  if (!items.length) {
+    await refreshOfflineQueueBanner();
+    return;
+  }
+  if (!confirm(`Discard ${items.length} pending offline capture(s)? This cannot be undone.`)) return;
+  for (let i = 0; i < items.length; i++) {
+    if (items[i] && items[i].id != null) {
+      await deletePendingCaptureFromIdb_(items[i].id);
+    }
+  }
+  await refreshOfflineQueueBanner();
+  if (typeof showToast === "function") showToast("Offline queue cleared.");
+}
+
+
+  window._actionsLoadedOnce = false;
