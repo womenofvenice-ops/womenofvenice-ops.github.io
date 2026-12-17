@@ -67,6 +67,7 @@ function safeDomId(scoutId) {
     if (Array.isArray(res.imageUrls)) c.discoveredImages = res.imageUrls;
     if (res.primaryDomain) c.primaryDomain = String(res.primaryDomain).trim().toUpperCase();
     if (res.entityMeta && typeof res.entityMeta === "object") c.entityMeta = res.entityMeta;
+    if (res.liveWarmth != null) c.liveWarmth = res.liveWarmth;
     return c;
   }
 
@@ -294,7 +295,17 @@ function safeDomId(scoutId) {
       const isCasting = Boolean(c.entityMeta && c.entityMeta.isCastingLead) || isPromoted;
       const isInsufficient = Boolean(c.entityMeta && c.entityMeta.dataSufficiency === "INSUFFICIENT_DATA");
       const badgeClass = isInsufficient ? "badge-neutral" : (score >= 80 ? "badge-priority" : "badge-promising");
-      const badgeLabel = isInsufficient ? `Insufficient Data` : `${score}% Match`;
+      const badgeLabel = isInsufficient ? `Insufficient Data` : `${score}% Fit`;
+      const warmth = Math.max(0, Math.min(100, Number(c.liveWarmth ?? 0) || 0));
+      const warmthCls = warmth >= 65 ? "hot" : (warmth >= 25 ? "warm" : "");
+      const scopesList = (c.entityMeta && Array.isArray(c.entityMeta.activeScopes)) ? c.entityMeta.activeScopes : [];
+      const extraScopeChips = scopesList
+        .filter(sc => sc && sc !== "GENERAL" && sc !== "WOV_CASTING")
+        .map(sc => `<span class="scope-chip">${escapeHtml(String(sc).replace(/_/g, " "))}</span>`)
+        .join("");
+      const locChip = (c.entityMeta && c.entityMeta.locationTag)
+        ? `<span class="scope-chip">📍 ${escapeHtml(c.entityMeta.locationTag)}</span>`
+        : "";
 
       html += `
         <div class="pipeline-card" data-scout-id="${safeIdAttr}">
@@ -305,10 +316,13 @@ function safeDomId(scoutId) {
                 ${c.primaryHandle ? escapeHtml(c.primaryHandle) + ' · ' : ''}
                 ${c.contactEmail ? escapeHtml(c.contactEmail) : 'No email recorded'}
               </div>
+              ${(extraScopeChips || locChip) ? `<div class="scope-row">${extraScopeChips}${locChip}</div>` : ""}
             </div>
-            <span class="badge ${badgeClass}">${badgeLabel}</span>
+            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 4px; justify-content: flex-end;">
+              <span class="badge ${badgeClass}">${badgeLabel}</span>
+              <span class="warmth-badge${warmthCls ? (" " + warmthCls) : ""}">🔥 ${warmth}%</span>
+            </div>
           </div>
-
           <div class="pipeline-dossier">${escapeHtml(c.livingDossier || c.reconDossier || c.encounterContext || "No dossier recorded.")}</div>
 
           <div class="pipeline-actions">
@@ -728,7 +742,7 @@ function renderActionQueue_() {
         return `
           <div class="action-row-item">
             <div style="flex: 1; min-width: 200px;">
-              <div><span class="nudge-pill ${safeTypeCls}">${nLabel}</span><strong>${safeEscape(nd.fullName || nd.name || "Contact")}</strong> <span class="domain-chip">${safeEscape(String(nd.primaryDomain || "GENERAL").replace(/_/g, " "))}</span></div>
+              <div><span class="nudge-pill ${safeTypeCls}">${nLabel}</span><strong>${safeEscape(nd.fullName || nd.name || "Contact")}</strong> <span class="domain-chip">${safeEscape(String(nd.primaryDomain || "GENERAL").replace(/_/g, " "))}</span>${nd.liveWarmth != null ? ` <span class="scope-chip">🔥 ${Number(nd.liveWarmth)}%</span>` : ""}${nd.preferredChannel ? ` <span class="scope-chip">📡 ${safeEscape(nd.preferredChannel)}</span>` : ""}</div>
               <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px;">${safeEscape(nd.summary || "")}</div>
             </div>
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
@@ -957,7 +971,7 @@ async function askNetworkScouts() {
                 <div><strong>${safeEscape(pName)}</strong> <span class="domain-chip">${safeEscape(pDom)}</span></div>
                 <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px;">${safeEscape(p.reason || "")}</div>
               </div>
-              <span class="badge ${pScore >= 80 ? "badge-priority" : "badge-promising"}" style="font-size: 0.72rem; padding: 3px 8px;">${safeEscape(pScore)}% · ${safeEscape(p.engagementStage || "")}</span>
+              <span class="badge ${pScore >= 80 ? "badge-priority" : "badge-promising"}" style="font-size: 0.72rem; padding: 3px 8px;">${p.liveWarmth != null ? `🔥 ${Number(p.liveWarmth)}% · ` : ""}${safeEscape(pScore)}% Fit · ${safeEscape(p.engagementStage || "")}</span>
             </button>
           `;
         }).join("")}</div>`
