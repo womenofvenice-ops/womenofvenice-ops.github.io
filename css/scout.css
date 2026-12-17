@@ -306,6 +306,8 @@
       padding: 24px;
       max-width: 520px;
       width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
     }
 
     /* Notification Toast */
@@ -1320,3 +1322,82 @@
   .staging-pill.UNMATCHED { background: rgba(197, 160, 89, 0.2); color: var(--gold); }
   .staging-pill.AMBIGUOUS { background: rgba(243, 156, 18, 0.22); color: var(--amber); border: 1px solid rgba(243, 156, 18, 0.45); }
 
+/* Track 1.3b: Fit vs Warmth, Active Scopes, Context Graph & Taste Viewer */
+  .warmth-badge {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    background: rgba(148, 163, 184, 0.12);
+    color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    margin-left: 6px;
+  }
+  .warmth-badge.warm {
+    background: rgba(243, 156, 18, 0.15);
+    color: var(--amber);
+    border-color: rgba(243, 156, 18, 0.45);
+  }
+  .warmth-badge.hot {
+    background: rgba(46, 204, 113, 0.15);
+    color: var(--green);
+    border-color: rgba(46, 204, 113, 0.45);
+  }
+  .scope-row, .graph-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+    align-items: center;
+  }
+  .scope-chip {
+    display: inline-block;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #cbd5e1;
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 99px;
+    letter-spacing: 0.3px;
+  }
+  .scope-chip.casting {
+    background: rgba(197, 160, 89, 0.16);
+    border-color: rgba(197, 160, 89, 0.45);
+    color: var(--gold);
+  }
+  .graph-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(46, 204, 113, 0.08);
+    border: 1px solid rgba(46, 204, 113, 0.35);
+    color: #a7f3d0;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 99px;
+    cursor: pointer;
+  }
+  .graph-chip:hover { border-color: var(--gold); color: var(--gold); }
+  .taste-box {
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    margin: 12px 0 16px 0;
+  }
+  .taste-log-list {
+    max-height: 130px;
+    overflow-y: auto;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    background: var(--bg-base);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px;
+    margin-bottom: 10px;
+    white-space: pre-wrap;
+  }
