@@ -81,6 +81,9 @@
       if (typeof showToast === "function") showToast("⚠️ Could not open " + scoutId + ": " + ((res && res.error) || "Not found"));
       return;
     }
+    if (typeof syncCandidateCacheFromProfileRes_ === "function") {
+      syncCandidateCacheFromProfileRes_(res);
+    }
     switchView("intake");
     renderCandidateProfile(res, {
       preservePipelineCache: true,
@@ -708,19 +711,77 @@
     if (data.engagementStage) metaParts.push(data.engagementStage);
     metaEl.innerText = metaParts.join(" · ") || "Direct Contact Tracked";
   }
+const scopeRow = document.getElementById("resScopeRow");
+  if (scopeRow) {
+    const scopeList = (Array.isArray(profMeta.activeScopes) && profMeta.activeScopes.length > 0)
+      ? profMeta.activeScopes
+      : [isCastingLead ? "WOV_CASTING" : "GENERAL"];
+    const chips = scopeList.map(sc => {
+      const cleanSc = String(sc || "").trim().toUpperCase();
+      if (!cleanSc) return "";
+      return `<span class="scope-chip${cleanSc === "WOV_CASTING" ? " casting" : ""}">${safeEscape(cleanSc.replace(/_/g, " "))}</span>`;
+    }).filter(Boolean);
+    if (profMeta.preferredChannel) {
+      chips.push(`<span class="scope-chip">📡 ${safeEscape(String(profMeta.preferredChannel).replace(/_/g, " "))}</span>`);
+    }
+    if (profMeta.cadenceDays && Number(profMeta.cadenceDays) !== 14) {
+      chips.push(`<span class="scope-chip">⏱️ ${Number(profMeta.cadenceDays)}d cadence</span>`);
+    }
+    if (profMeta.locationTag) {
+      chips.push(`<span class="scope-chip">📍 ${safeEscape(profMeta.locationTag)}</span>`);
+    }
+    scopeRow.innerHTML = chips.join("");
+    scopeRow.style.display = chips.length > 0 ? "flex" : "none";
+  }
 
+  const graphRow = document.getElementById("resGraphRow");
+  if (graphRow) {
+    const gChips = [];
+    const intro = profMeta.introducedBy;
+    if (intro && (intro.scoutId || intro.name)) {
+      const introSid = String(intro.scoutId || "").trim();
+      const cachedIntro = (introSid && typeof findCandidateByScoutId === "function") ? findCandidateByScoutId(introSid) : null;
+      const introLbl = intro.name || (cachedIntro && cachedIntro.fullName) || introSid;
+      if (introSid && introSid.indexOf("SCT_") === 0) {
+        gChips.push(`<button type="button" class="graph-chip" data-scout-id="${safeEscape(introSid)}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true })">🤝 Intro: ${safeEscape(introLbl)}</button>`);
+      } else {
+        gChips.push(`<span class="scope-chip">🤝 Intro: ${safeEscape(introLbl)}</span>`);
+      }
+    }
+    if (Array.isArray(profMeta.connectedTo) && profMeta.connectedTo.length > 0) {
+      profMeta.connectedTo.forEach(edge => {
+        if (!edge || !edge.scoutId) return;
+        const eSid = String(edge.scoutId).trim();
+        const cachedEdge = (typeof findCandidateByScoutId === "function") ? findCandidateByScoutId(eSid) : null;
+        const eName = (cachedEdge && cachedEdge.fullName) ? `${cachedEdge.fullName} (${eSid})` : eSid;
+        const eRel = String(edge.relType || "COLLEAGUE").replace(/_/g, " ");
+        gChips.push(`<button type="button" class="graph-chip" data-scout-id="${safeEscape(eSid)}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true })">🔗 ${safeEscape(eName)} · ${safeEscape(eRel)}</button>`);
+      });
+    }
+    graphRow.innerHTML = gChips.join("");
+    graphRow.style.display = gChips.length > 0 ? "flex" : "none";
+  }
   const badge = document.getElementById("resBadge");
   if (badge) {
     const score = data.potentialScore ?? data.affinityScore ?? 50;
     const tier = data.tier || "PROMISING_OPPORTUNITY";
     const isInsufficient = String(profMeta.dataSufficiency || "").toUpperCase() === "INSUFFICIENT_DATA";
     if (isInsufficient) {
-      badge.innerText = `Insufficient Data · ${score}%`;
+      badge.innerText = `Insufficient Data · ${score}% Fit`;
       badge.className = "badge badge-neutral";
     } else {
-      badge.innerText = `${score}% Match · ${String(tier).replace(/_/g, " ")}`;
+      badge.innerText = `${score}% Fit · ${String(tier).replace(/_/g, " ")}`;
       badge.className = "badge " + (score >= 80 ? "badge-priority" : "badge-promising");
     }
+  }
+
+  const warmthBadge = document.getElementById("resWarmthBadge");
+  if (warmthBadge) {
+    const warmthVal = Math.max(0, Math.min(100, Number(data.liveWarmth ?? 0) || 0));
+    const wCls = warmthVal >= 65 ? "hot" : (warmthVal >= 25 ? "warm" : "");
+    warmthBadge.className = "warmth-badge" + (wCls ? (" " + wCls) : "");
+    warmthBadge.innerText = `🔥 ${warmthVal}% Warmth`;
+    warmthBadge.style.display = "inline-block";
   }
 
   if (typeof renderFeedbackUi_ === "function") renderFeedbackUi_(profMeta);
@@ -765,6 +826,43 @@
     }
     editStageEl.value = ["DISCOVERED", "CALIBRATED", "CONTACTED", "RESPONDED", "PROMOTED", "ARCHIVED"].includes(st) ? st : "";
   }
+    const editScopesEl = document.getElementById("editActiveScopes");
+  const editCadenceEl = document.getElementById("editCadenceDays");
+  const editPrefChEl = document.getElementById("editPreferredChannel");
+  const editLocEl = document.getElementById("editLocationTag");
+  const editIntroEl = document.getElementById("editIntroducedBy");
+  const editConnEl = document.getElementById("editConnectedTo");
+  const editArchEl = document.getElementById("editArchiveReason");
+
+  if (editScopesEl) {
+    const scArr = (Array.isArray(profMeta.activeScopes) && profMeta.activeScopes.length > 0)
+      ? profMeta.activeScopes
+      : [isCastingLead ? "WOV_CASTING" : "GENERAL"];
+    editScopesEl.value = scArr.join(", ");
+  }
+  if (editCadenceEl) {
+    const cadNum = Number(profMeta.cadenceDays);
+    editCadenceEl.value = [7, 14, 30, 90].includes(cadNum) ? String(cadNum) : "14";
+  }
+  if (editPrefChEl) editPrefChEl.value = String(profMeta.preferredChannel || "").toUpperCase();
+  if (editLocEl) editLocEl.value = String(profMeta.locationTag || "");
+  if (editIntroEl) {
+    const introObj = profMeta.introducedBy;
+    if (introObj && (introObj.name || introObj.scoutId)) {
+      editIntroEl.value = (introObj.name && introObj.scoutId)
+        ? `${introObj.name} (${introObj.scoutId})`
+        : String(introObj.scoutId || introObj.name || "");
+    } else {
+      editIntroEl.value = "";
+    }
+  }
+  if (editConnEl) {
+    editConnEl.value = Array.isArray(profMeta.connectedTo)
+      ? profMeta.connectedTo.filter(e => e && e.scoutId).map(e => `${e.scoutId}:${e.relType || "COLLEAGUE"}`).join(", ")
+      : "";
+  }
+  if (editArchEl) editArchEl.value = "";
+  if (typeof toggleEditArchiveReason_ === "function") toggleEditArchiveReason_();
   const promoWsBtn = document.getElementById("btnPromoteWorkspace");
   if (promoWsBtn) {
     promoWsBtn.disabled = isAlreadyPromoted;
@@ -885,11 +983,12 @@ const claimsBox = document.getElementById("resClaimsBox");
   updateWorkspaceTabBadges_({ chronicle: data.chronicle || [], entityMeta: profMeta });
   applyWorkspaceTabUi_();
     
-  // 🛡️ Reset Media Assets & UI via Hardened Helpers
-  if (typeof clearAllMediaAttachments === "function") clearAllMediaAttachments();
-
-  const statusEl = document.getElementById("captureStatus");
-  if (statusEl) statusEl.innerText = "Ready for next capture";
+  // 🛡️ Reset Media Assets & UI only after real intake submit (preserve unsent Step 1 media when opening from Pipeline/Actions or saving edits)
+  if (!options.fromPipeline && !options.preservePipelineCache) {
+    if (typeof clearAllMediaAttachments === "function") clearAllMediaAttachments();
+    const statusEl = document.getElementById("captureStatus");
+    if (statusEl) statusEl.innerText = "Ready for next capture";
+  }
 
   // Reveal Results View & Populate Default Channel
   const resultsView = document.getElementById("resultsView");
@@ -1028,6 +1127,17 @@ const claimsBox = document.getElementById("resClaimsBox");
         window._currentProfileMeta = res.entityMeta;
         if (cached) cached.entityMeta = res.entityMeta;
       }
+      if (res.liveWarmth != null) {
+        if (cached) cached.liveWarmth = res.liveWarmth;
+        const wBadge = document.getElementById("resWarmthBadge");
+        if (wBadge) {
+          const wVal = Math.max(0, Math.min(100, Number(res.liveWarmth) || 0));
+          const wCls = wVal >= 65 ? "hot" : (wVal >= 25 ? "warm" : "");
+          wBadge.className = "warmth-badge" + (wCls ? (" " + wCls) : "");
+          wBadge.innerText = `🔥 ${wVal}% Warmth`;
+          wBadge.style.display = "inline-block";
+        }
+      }
       window._actionsLoadedOnce = false;
       if (typeof applyPipelineFilters === "function" && Array.isArray(cachedCandidates) && cachedCandidates.length > 0) {
         applyPipelineFilters();
@@ -1061,7 +1171,31 @@ function appendToCurrentWorkspaceProfile() {
       : (panel.style.display === "none" || !panel.style.display);
     panel.style.display = shouldShow ? "block" : "none";
   }
+function toggleEditArchiveReason_() {
+    const stageVal = String(document.getElementById("editStage")?.value || "").trim().toUpperCase();
+    const wrap = document.getElementById("editArchiveReasonWrap");
+    if (wrap) wrap.style.display = (stageVal === "ARCHIVED") ? "block" : "none";
+  }
 
+  function syncEditCastingToScopes_(checked) {
+    const el = document.getElementById("editActiveScopes");
+    if (!el) return;
+    let tokens = String(el.value || "").split(/[\n,;]+/).map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "")).filter(Boolean);
+    if (checked) {
+      if (!tokens.includes("WOV_CASTING")) tokens.push("WOV_CASTING");
+    } else {
+      tokens = tokens.filter(t => t !== "WOV_CASTING");
+      if (!tokens.length) tokens = ["GENERAL"];
+    }
+    el.value = Array.from(new Set(tokens)).join(", ");
+  }
+
+  function syncEditScopesToCasting_(rawVal) {
+    const cb = document.getElementById("editCastingToggle");
+    if (!cb) return;
+    const tokens = String(rawVal || "").split(/[\n,;]+/).map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "")).filter(Boolean);
+    cb.checked = tokens.includes("WOV_CASTING");
+  }
   async function saveContactOverride() {
     const btn = document.getElementById("btnSaveContact");
     if (!btn || btn.disabled) return;
@@ -1098,6 +1232,53 @@ function appendToCurrentWorkspaceProfile() {
     const secondaryHandles = (document.getElementById("editSecondaryHandles")?.value || "").trim();
     const secondaryPhones = (document.getElementById("editSecondaryPhones")?.value || "").trim();
 
+    let activeScopes = String(document.getElementById("editActiveScopes")?.value || "")
+      .split(/[\n,;]+/)
+      .map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, ""))
+      .filter(s => s && s !== "AUTO_DETECT");
+    activeScopes = Array.from(new Set(activeScopes));
+    if (isCastingLead && !activeScopes.includes("WOV_CASTING")) activeScopes.push("WOV_CASTING");
+    if (!isCastingLead) activeScopes = activeScopes.filter(s => s !== "WOV_CASTING");
+    if (!activeScopes.length) activeScopes = ["GENERAL"];
+
+    const cadenceDays = Number(document.getElementById("editCadenceDays")?.value || 14);
+    const preferredChannel = String(document.getElementById("editPreferredChannel")?.value || "").trim().toUpperCase();
+    const locationTag = String(document.getElementById("editLocationTag")?.value || "").trim();
+    const archiveReason = String(document.getElementById("editArchiveReason")?.value || "").trim();
+
+    const rawIntro = String(document.getElementById("editIntroducedBy")?.value || "").trim();
+    let introducedBy = null;
+    if (rawIntro) {
+      const sidMatch = rawIntro.match(/(SCT_[A-Z0-9]{4,20})/i);
+      const introSid = sidMatch ? sidMatch[1].toUpperCase() : "";
+      let introName = rawIntro
+        .replace(/\(\s*SCT_[A-Z0-9]{4,20}\s*\)/gi, "")
+        .replace(/SCT_[A-Z0-9]{4,20}/gi, "")
+        .trim();
+      if (!introName && introSid && typeof findCandidateByScoutId === "function") {
+        const foundIntro = findCandidateByScoutId(introSid);
+        if (foundIntro && foundIntro.fullName) introName = foundIntro.fullName;
+      }
+      if (introSid !== activeScoutId && (introSid || introName)) {
+        introducedBy = { scoutId: introSid, name: introName };
+      }
+    }
+
+    const rawConn = String(document.getElementById("editConnectedTo")?.value || "").trim();
+    const connectedTo = [];
+    if (rawConn) {
+      rawConn.split(/[\n,;]+/).forEach(tok => {
+        const parts = tok.split(/[:|]/).map(s => s.trim()).filter(Boolean);
+        if (!parts.length) return;
+        const sidMatch = parts[0].match(/^(SCT_[A-Z0-9]{4,20})$/i);
+        if (!sidMatch) return;
+        const cSid = sidMatch[1].toUpperCase();
+        if (cSid === activeScoutId) return;
+        const rel = String(parts[1] || "COLLEAGUE").toUpperCase().replace(/[^A-Z0-9_]+/g, "_");
+        connectedTo.push({ scoutId: cSid, relType: rel });
+      });
+    }
+
     const payload = {
       action: "updateScoutProfile",
       scoutId: activeScoutId,
@@ -1107,11 +1288,18 @@ function appendToCurrentWorkspaceProfile() {
       phone: phone,
       primaryDomain: primaryDomain,
       isCastingLead: isCastingLead,
+      activeScopes: activeScopes,
+      cadenceDays: cadenceDays,
+      preferredChannel: preferredChannel,
+      locationTag: locationTag,
+      introducedBy: introducedBy,
+      connectedTo: connectedTo,
       secondaryEmails: secondaryEmails,
       secondaryHandles: secondaryHandles,
       secondaryPhones: secondaryPhones
     };
     if (stageVal) payload.engagementStage = stageVal;
+    if (stageVal === "ARCHIVED" && archiveReason) payload.archiveReason = archiveReason;
 
     btn.disabled = true;
     const originalText = btn.innerText;
