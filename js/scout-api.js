@@ -156,6 +156,8 @@
       }
     }
     document.getElementById("settingsModal").style.display = "flex";
+    const tmPanel = document.getElementById("tasteMemoryPanel");
+    if (tmPanel) tmPanel.style.display = "none";
   }
 
   function closeSettings() {
@@ -197,7 +199,128 @@
       consumePendingSharedTarget_();
     }
   }
-  
+  function toggleTasteMemoryPanel() {
+    const panel = document.getElementById("tasteMemoryPanel");
+    if (!panel) return;
+    if (panel.style.display === "none" || !panel.style.display) {
+      panel.style.display = "block";
+      loadTasteMemory();
+    } else {
+      panel.style.display = "none";
+    }
+  }
+
+  async function loadTasteMemory() {
+    const btn = document.getElementById("btnLoadTasteMemory");
+    const inputEl = document.getElementById("tasteLearnedInput");
+    const rubricEl = document.getElementById("tasteRubricPreview");
+    const logsEl = document.getElementById("tasteLogsPreview");
+    const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
+    if (!webAppUrl) {
+      openSettings("Save a valid /exec URL first before loading Taste Memory.", true);
+      return;
+    }
+    if (btn && btn.disabled) return;
+    const orig = btn ? btn.innerText : "👁️ View / Edit Taste";
+    if (btn) { btn.disabled = true; btn.innerText = "⏳ Loading..."; }
+
+    try {
+      const res = await postScoutApi({ action: "getTasteMemory" });
+      if (!res || !res.ok) throw new Error((res && res.error) || "Failed to load taste memory.");
+
+      if (inputEl) inputEl.value = String(res.learnedPatterns || "");
+      if (rubricEl) {
+        const hasRubric = Boolean(res.decisionRubric);
+        rubricEl.innerHTML = hasRubric
+          ? `<strong>Manual Rubric Active (SCOUT_DECISION_RUBRIC):</strong> ${escapeHtml(String(res.decisionRubric).slice(0, 180))}${String(res.decisionRubric).length > 180 ? "..." : ""}`
+          : "Manual Rubric (SCOUT_DECISION_RUBRIC): Not set (preserved on reset).";
+      }
+      if (logsEl) {
+        const fb = Array.isArray(res.feedbackLog) ? res.feedbackLog : [];
+        const bh = Array.isArray(res.behaviorLog) ? res.behaviorLog : [];
+        const lines = [];
+        if (fb.length) {
+          lines.push(`Explicit Ratings (${fb.length}):`);
+          fb.slice(-5).reverse().forEach(x => {
+            lines.push(`• [${x.at || ""}] ${x.vote || ""} ${x.name || x.sid || ""} (${x.domain || "GENERAL"})${x.reason ? " — " + x.reason : ""}`);
+          });
+        }
+        if (bh.length) {
+          lines.push(`Behavioral Signals (${bh.length}):`);
+          bh.slice(-5).reverse().forEach(x => {
+            lines.push(`• [${x.at || ""}] ${x.outcome || ""} (${x.sid || ""})`);
+          });
+        }
+        if (lines.length > 0) {
+          logsEl.textContent = lines.join("\n");
+          logsEl.style.display = "block";
+        } else {
+          logsEl.textContent = "";
+          logsEl.style.display = "none";
+        }
+      }
+    } catch (err) {
+      alert("⚠️ Taste Memory notice: " + (err && err.message ? err.message : err));
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerText = orig; }
+    }
+  }
+
+  async function saveTasteMemoryEdits() {
+    const btn = document.getElementById("btnSaveTasteMemory");
+    const inputEl = document.getElementById("tasteLearnedInput");
+    if (!btn || btn.disabled || !inputEl) return;
+
+    const orig = btn.innerText;
+    btn.disabled = true;
+    btn.innerText = "⏳ Saving...";
+    try {
+      const res = await postScoutApi({
+        action: "resetTasteMemory",
+        learnedPatterns: String(inputEl.value || "").trim()
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || "Failed to save patterns.");
+      inputEl.value = String(res.learnedPatterns || "");
+      showToast("💾 Learned taste patterns updated!");
+    } catch (err) {
+      alert("⚠️ Save notice: " + (err && err.message ? err.message : err));
+    } finally {
+      btn.disabled = false;
+      btn.innerText = orig;
+    }
+  }
+
+  async function resetTasteMemoryStore() {
+    const btn = document.getElementById("btnResetTasteMemory");
+    const inputEl = document.getElementById("tasteLearnedInput");
+    const clearLogs = Boolean(document.getElementById("tasteClearLogsCheck")?.checked);
+    if (!btn || btn.disabled) return;
+    if (!confirm(`Reset distilled Taste Memory${clearLogs ? " and clear rating/behavioral logs" : ""}? (Manual SCOUT_DECISION_RUBRIC stays intact.)`)) {
+      return;
+    }
+
+    const orig = btn.innerText;
+    btn.disabled = true;
+    btn.innerText = "⏳ Resetting...";
+    try {
+      const res = await postScoutApi({
+        action: "resetTasteMemory",
+        clearLogs: clearLogs
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || "Failed to reset taste memory.");
+      if (inputEl) inputEl.value = "";
+      if (clearLogs) {
+        const logsEl = document.getElementById("tasteLogsPreview");
+        if (logsEl) { logsEl.textContent = ""; logsEl.style.display = "none"; }
+      }
+      showToast("🗑️ Taste Memory reset!");
+    } catch (err) {
+      alert("⚠️ Reset notice: " + (err && err.message ? err.message : err));
+    } finally {
+      btn.disabled = false;
+      btn.innerText = orig;
+    }
+  }
   function showToast(msg) {
     const toast = document.getElementById("toast");
     toast.innerText = msg;
