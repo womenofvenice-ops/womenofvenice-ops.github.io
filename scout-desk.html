@@ -172,6 +172,7 @@
       <button type="button" class="btn-pill" id="btnPromoteWorkspace" onclick="promoteCurrentWorkspaceCandidate()">⚡ Push to Audition Desk</button>
       <button type="button" class="btn-pill push" id="btnCopyOwnerScreener" style="display: none;" onclick="copyOwnerScreenerLink()" title="Private Owner Link (includes ?cid= Owner Mode — send only to this candidate)">🔗 Owner Screener</button>
       <a class="btn-pill" id="resVaultLink" href="#" target="_blank" rel="noopener noreferrer" style="display: none;">🗂️ Vault</a>
+      <button type="button" class="btn-pill danger" id="btnWipeWorkspace" onclick="handleDoubleTapDelete(window.currentScoutId, this)" title="Double-tap within 4s to permanently wipe this contact &amp; Vault media">🗑️ Wipe</button>
     </div>
     <div class="drive-notice-box" id="resDriveNoticeBox" style="display: none;"></div>
     <!-- Inline Taste Memory Reason Drawer -->
@@ -590,9 +591,9 @@
 </div>
 <div id="toast">Message copied to clipboard!</div>
 <script src="js/scout-api.js?v=2"></script>
-<script src="js/scout-intake.js?v=1"></script>
-<script src="js/scout-workspace.js?v=2"></script>
-<script src="js/scout-pipeline-actions.js?v=2"></script>
+<script src="js/scout-intake.js?v=2"></script>
+<script src="js/scout-workspace.js?v=3"></script>
+<script src="js/scout-pipeline-actions.js?v=3"></script>
 
 </body>
 </html>
