@@ -611,7 +611,7 @@
   // =========================================================================
   function renderCandidateProfile(data, options = {}) {
   if (!data || typeof data !== "object") return;
-
+  if (typeof resetAllWipeArmTimers_ === "function") resetAllWipeArmTimers_();
   // 🛡️ Synchronize Global & Lexical Scopes
   window.currentScoutId = data.scoutId || "";
   const prevActiveSid = window._activeChatScoutId || "";
@@ -777,7 +777,19 @@ const scopeRow = document.getElementById("resScopeRow");
 
   const warmthBadge = document.getElementById("resWarmthBadge");
   if (warmthBadge) {
-    const warmthVal = Math.max(0, Math.min(100, Number(data.liveWarmth ?? 0) || 0));
+    let resolvedWarmth = data.liveWarmth;
+    if (resolvedWarmth == null) {
+      const wE = Number(profMeta.wEnergy || 0) || 0;
+      const wA = Number(profMeta.wAnchorMs || 0) || 0;
+      if (wE > 0 && wA > 0) {
+        const daysSince = Math.max(0, (Date.now() - wA) / 86400000);
+        const liveE = wE * Math.exp(-(Math.LN2 / 21) * daysSince);
+        resolvedWarmth = Math.round(100 * (1 - Math.exp(-0.35 * liveE)));
+      } else {
+        resolvedWarmth = 0;
+      }
+    }
+    const warmthVal = Math.max(0, Math.min(100, Number(resolvedWarmth) || 0));
     const wCls = warmthVal >= 65 ? "hot" : (warmthVal >= 25 ? "warm" : "");
     warmthBadge.className = "warmth-badge" + (wCls ? (" " + wCls) : "");
     warmthBadge.innerText = `🔥 ${warmthVal}% Warmth`;
@@ -1225,7 +1237,7 @@ function toggleEditArchiveReason_() {
       return;
     }
 
-    const rawDomain = (document.getElementById("editPrimaryDomain")?.value || "").trim().toUpperCase().replace(/[^A-Z0-9_]/g, "_");
+    const rawDomain = (document.getElementById("editPrimaryDomain")?.value || "").trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
     const primaryDomain = rawDomain || "GENERAL";
     const isCastingLead = Boolean(document.getElementById("editCastingToggle")?.checked);
     const secondaryEmails = (document.getElementById("editSecondaryEmails")?.value || "").trim();
@@ -1270,13 +1282,25 @@ function toggleEditArchiveReason_() {
       rawConn.split(/[\n,;]+/).forEach(tok => {
         const parts = tok.split(/[:|]/).map(s => s.trim()).filter(Boolean);
         if (!parts.length) return;
-        const sidMatch = parts[0].match(/^(SCT_[A-Z0-9]{4,20})$/i);
-        if (!sidMatch) return;
-        const cSid = sidMatch[1].toUpperCase();
-        if (cSid === activeScoutId) return;
-        const rel = String(parts[1] || "COLLEAGUE").toUpperCase().replace(/[^A-Z0-9_]+/g, "_");
-        connectedTo.push({ scoutId: cSid, relType: rel });
+        if (parts.length > 1) {
+          const sidMatch = parts[0].match(/(SCT_[A-Z0-9]{4,20})/i);
+          if (!sidMatch) return;
+          const cSid = sidMatch[1].toUpperCase();
+          if (cSid === activeScoutId) return;
+          const rel = String(parts[1] || "COLLEAGUE").toUpperCase().replace(/[^A-Z0-9_]+/g, "_");
+          connectedTo.push({ scoutId: cSid, relType: rel });
+        } else {
+          const globalIds = parts[0].match(/SCT_[A-Z0-9]{4,20}/gi) || [];
+          globalIds.forEach(rawId => {
+            const cSid = rawId.toUpperCase();
+            if (cSid !== activeScoutId) connectedTo.push({ scoutId: cSid, relType: "COLLEAGUE" });
+          });
+        }
       });
+      if (connectedTo.length === 0) {
+        alert("Connected Contacts requires at least one valid SCT_* ID (e.g. SCT_C09BE2BE:COLLEAGUE).");
+        return;
+      }
     }
 
     const payload = {
