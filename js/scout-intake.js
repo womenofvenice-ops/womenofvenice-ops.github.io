@@ -137,6 +137,9 @@ const genBtn = document.getElementById("genericFileBtn");
     let localMatches = [];
     if (typeof cachedCandidates !== "undefined" && Array.isArray(cachedCandidates)) {
       localMatches = cachedCandidates.filter(c => {
+        if (!c) return false;
+        const st = String(c.engagementStage || c.nurtureStatus || "").trim().toUpperCase();
+        if (st === "ARCHIVED") return false;
         return (c.fullName && c.fullName.toLowerCase().includes(query)) ||
                (c.primaryHandle && c.primaryHandle.toLowerCase().includes(query)) ||
                (c.contactEmail && c.contactEmail.toLowerCase().includes(query)) ||
