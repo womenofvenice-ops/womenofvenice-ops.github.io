@@ -178,6 +178,7 @@ function safeDomId(scoutId) {
   }
 
   function switchView(mode) {
+    if (typeof resetAllWipeArmTimers_ === "function") resetAllWipeArmTimers_();   
     const targetMode = (mode === "pipeline" || mode === "actions") ? mode : "intake";
     const intakeView = document.getElementById("intakeView");
     const pipelineView = document.getElementById("pipelineView");
@@ -394,7 +395,7 @@ function clearOpenWorkspaceIfMatches_(deletedScoutId) {
     if (!cleanDel) return;
     const openId = String(window.currentScoutId || (typeof currentScoutId !== "undefined" ? currentScoutId : "") || "").trim();
     if (openId !== cleanDel) return;
-
+    if (typeof resetAllWipeArmTimers_ === "function") resetAllWipeArmTimers_();
     window.currentScoutId = "";
     if (typeof currentScoutId !== "undefined") currentScoutId = "";
     window._activeChatScoutId = "";
@@ -421,32 +422,61 @@ function clearOpenWorkspaceIfMatches_(deletedScoutId) {
     driveNoticeBox.style.display = "none";
   } 
 }
-  async function handleDoubleTapDelete(scoutId) {
-    const candidate = findCandidateByScoutId(scoutId);
-    if (!candidate) return;
-    const domId = safeDomId(candidate.scoutId);
-    const btn = document.getElementById(`delBtn_${domId}`);
+  function resetAllWipeArmTimers_() {
+    if (typeof deleteArmTimers === "object" && deleteArmTimers) {
+      Object.keys(deleteArmTimers).forEach(k => {
+        clearTimeout(deleteArmTimers[k]);
+        delete deleteArmTimers[k];
+      });
+    }
+    const wsBtn = document.getElementById("btnWipeWorkspace");
+    if (wsBtn) {
+      wsBtn.disabled = false;
+      wsBtn.classList.remove("armed");
+      wsBtn.innerText = "🗑️ Wipe";
+    }
+    document.querySelectorAll(".btn-pill.danger.armed").forEach(el => {
+      el.disabled = false;
+      el.classList.remove("armed");
+      el.innerText = "🗑️ Wipe";
+    });
+  }
+
+  async function handleDoubleTapDelete(scoutId, btnEl) {
+    const cleanId = String(scoutId || "").trim();
+    if (!cleanId || cleanId.indexOf("SCT_") !== 0) return;
+
+    const candidate = (typeof findCandidateByScoutId === "function") ? findCandidateByScoutId(cleanId) : null;
+    const domId = safeDomId(cleanId);
+    const isWsBtn = Boolean(btnEl && btnEl.id === "btnWipeWorkspace");
+    const btn = btnEl || document.getElementById(`delBtn_${domId}`);
     if (!btn) return;
 
+    const armKey = isWsBtn ? ("WS_" + cleanId) : cleanId;
+    const targetName = (candidate && candidate.fullName)
+      || (String(window.currentScoutId || "").trim() === cleanId ? (document.getElementById("resName")?.innerText || "").trim() : "")
+      || cleanId;
+
     // STEP 1: First Tap -> ARM the button for 4 seconds
-    if (!deleteArmTimers[candidate.scoutId]) {
+    if (!deleteArmTimers[armKey]) {
       btn.classList.add("armed");
       btn.innerText = "⚠️ Confirm Wipe (4s)";
 
-      deleteArmTimers[candidate.scoutId] = setTimeout(() => {
-        const liveBtn = document.getElementById(`delBtn_${domId}`);
+      deleteArmTimers[armKey] = setTimeout(() => {
+        const liveBtn = isWsBtn ? document.getElementById("btnWipeWorkspace") : document.getElementById(`delBtn_${domId}`);
         if (liveBtn) {
+          liveBtn.disabled = false;
           liveBtn.classList.remove("armed");
           liveBtn.innerText = "🗑️ Wipe";
         }
-        delete deleteArmTimers[candidate.scoutId];
+        delete deleteArmTimers[armKey];
       }, 4000);
       return;
     }
 
     // STEP 2: Second Tap within 4 seconds -> EXECUTE PERMANENT WIPE
-    clearTimeout(deleteArmTimers[candidate.scoutId]);
-    delete deleteArmTimers[candidate.scoutId];
+    clearTimeout(deleteArmTimers[armKey]);
+    delete deleteArmTimers[armKey];
 
     btn.disabled = true;
     btn.innerText = "Wiping...";
@@ -463,23 +493,39 @@ function clearOpenWorkspaceIfMatches_(deletedScoutId) {
     try {
       const data = await postScoutApi({
         action: "deleteScoutRecord",
-        scoutId: candidate.scoutId
+        scoutId: cleanId
       });
 
       if (data && data.ok === true) {
-        const removeIdx = cachedCandidates.findIndex(item => item && item.scoutId === candidate.scoutId);
-        if (removeIdx !== -1) cachedCandidates.splice(removeIdx, 1);
+        const removeIdx = Array.isArray(cachedCandidates) ? cachedCandidates.findIndex(item => item && item.scoutId === cleanId) : -1;
+        if (removeIdx !== -1) {
+          cachedCandidates.splice(removeIdx, 1);
+          pipelineNextOffset = Math.max(0, pipelineNextOffset - 1);
+        }
         pipelineTotalCount = Math.max(0, pipelineTotalCount - 1);
-        pipelineNextOffset = Math.max(0, pipelineNextOffset - 1);
         applyPipelineFilters();
-      if (window._armedSessionScoutId === candidate.scoutId) {
+
+        if (window._armedSessionScoutId === cleanId) {
           postScoutApi({ action: "armScoutSession", disarm: true })
             .then(() => { if (typeof renderArmedI8Banner_ === "function") renderArmedI8Banner_(null); })
             .catch(() => {});
         }
-        clearOpenWorkspaceIfMatches_(candidate.scoutId);
+        if (typeof cachedActionQueue === "object" && cachedActionQueue) {
+          if (Array.isArray(cachedActionQueue.openCommitments)) {
+            cachedActionQueue.openCommitments = cachedActionQueue.openCommitments.filter(c => c && c.scoutId !== cleanId);
+          }
+          if (Array.isArray(cachedActionQueue.followUpNudges)) {
+            cachedActionQueue.followUpNudges = cachedActionQueue.followUpNudges.filter(n => n && n.scoutId !== cleanId);
+          }
+          if (typeof renderActionQueue_ === "function") renderActionQueue_();
+        }
         if (window._actionsLoadedOnce && typeof fetchActionQueue === "function") fetchActionQueue(true);
-        showToast(`Permanently wiped ${candidate.fullName} and vault media.`);
+
+        clearOpenWorkspaceIfMatches_(cleanId);
+        btn.disabled = false;
+        btn.classList.remove("armed");
+        btn.innerText = "🗑️ Wipe";
+        showToast(`Permanently wiped ${targetName} and vault media.`);
       } else {
         throw new Error((data && data.error) || "Server rejected deletion request.");
       }
@@ -490,7 +536,6 @@ function clearOpenWorkspaceIfMatches_(deletedScoutId) {
       btn.innerText = "🗑️ Wipe";
     }
   }
-
 function openMergeModal(primaryScoutId) {
   const primary = findCandidateByScoutId(primaryScoutId);
   if (!primary) return;
