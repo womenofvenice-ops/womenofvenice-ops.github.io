@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest-scout.json">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23f97316'/%3E%3C/svg%3E">
   <link rel="apple-touch-icon" href="logo-192.png">
-  <link rel="stylesheet" href="css/scout.css?v=2">
+  <link rel="stylesheet" href="css/scout.css?v=3">
 </head>
 <body>
 
@@ -155,7 +155,10 @@
           <h2 class="performer-name" id="resName">Contact Name</h2>
           <span class="domain-chip" id="resDomainChip" style="margin-left: 0;">GENERAL</span>
         </div>
-        <div class="performer-handles" id="resMeta">@handle · direct@domain.com</div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px;">
+          <div class="performer-handles" id="resMeta" style="margin-top: 0;">@handle · direct@domain.com</div>
+          <button type="button" class="id-copy-chip" id="resScoutIdChip" style="display: none;" onclick="copyCurrentScoutId_()" title="Tap to copy Scout ID"></button>
+        </div>
       <div id="resScopeRow" class="scope-row" style="display: none;"></div>
         <div id="resGraphRow" class="graph-row" style="display: none;"></div>
       </div>
@@ -214,8 +217,8 @@
           <input type="tel" id="editPhone" placeholder="+39 ...">
         </div>
         <div class="contact-edit-field">
-          <label for="editPrimaryDomain">Primary Domain (Col U)</label>
-          <input type="text" id="editPrimaryDomain" placeholder="GENERAL, HOSPITALITY, FINANCE...">
+          <label for="editPrimaryDomain">Primary Domain (1 Sector Label)</label>
+          <input type="text" id="editPrimaryDomain" placeholder="e.g. HOSPITALITY, FINANCE, GENERAL">
         </div>
         <div class="contact-edit-field">
           <label for="editStage">Engagement Stage</label>
@@ -246,8 +249,8 @@
           <input type="text" id="editArchiveReason" placeholder="e.g. duplicate, test, or not aligned">
         </div>
         <div class="contact-edit-field">
-          <label for="editActiveScopes">Active Scopes (comma-separated)</label>
-          <input type="text" id="editActiveScopes" placeholder="GENERAL, WOV_CASTING..." oninput="syncEditScopesToCasting_(this.value)">
+          <label for="editActiveScopes">Active Evaluation Scopes (Lenses, comma-separated)</label>
+          <input type="text" id="editActiveScopes" placeholder="GENERAL, WOV_CASTING, INVESTOR..." oninput="syncEditScopesToCasting_(this.value)">
         </div>
         <div class="contact-edit-field">
           <label for="editCadenceDays">Follow-Up Cadence</label>
@@ -591,9 +594,8 @@
 </div>
 <div id="toast">Message copied to clipboard!</div>
 <script src="js/scout-api.js?v=2"></script>
-<script src="js/scout-intake.js?v=2"></script>
-<script src="js/scout-workspace.js?v=3"></script>
-<script src="js/scout-pipeline-actions.js?v=3"></script>
+<script src="js/scout-intake.js?v=2"></script><script src="js/scout-workspace.js?v=4"></script>
+<script src="js/scout-pipeline-actions.js?v=4"></script>
 
 </body>
 </html>
