@@ -701,7 +701,17 @@
     domChip.innerText = isCastingLead ? `${domainStr} · 🎭 Casting` : domainStr;
     domChip.classList.toggle("casting", isCastingLead);
   }
-
+const idChip = document.getElementById("resScoutIdChip");
+  if (idChip) {
+    const activeSid = String(window.currentScoutId || "").trim();
+    if (activeSid) {
+      idChip.innerText = `📋 ${activeSid}`;
+      idChip.style.display = "inline-flex";
+    } else {
+      idChip.innerText = "";
+      idChip.style.display = "none";
+    }
+  }
   const metaEl = document.getElementById("resMeta");
   if (metaEl) {
     const metaParts = [];
@@ -716,7 +726,10 @@ const scopeRow = document.getElementById("resScopeRow");
     const scopeList = (Array.isArray(profMeta.activeScopes) && profMeta.activeScopes.length > 0)
       ? profMeta.activeScopes
       : [isCastingLead ? "WOV_CASTING" : "GENERAL"];
-    const chips = scopeList.map(sc => {
+    const hasNonGeneralDomain = Boolean(window._currentProfileDomain && window._currentProfileDomain !== "GENERAL");
+    const nonGeneralScopes = scopeList.filter(sc => String(sc || "").trim().toUpperCase() !== "GENERAL");
+    const displayScopes = (nonGeneralScopes.length > 0 || hasNonGeneralDomain) ? nonGeneralScopes : scopeList;
+    const chips = displayScopes.map(sc => {
       const cleanSc = String(sc || "").trim().toUpperCase();
       if (!cleanSc) return "";
       return `<span class="scope-chip${cleanSc === "WOV_CASTING" ? " casting" : ""}">${safeEscape(cleanSc.replace(/_/g, " "))}</span>`;
@@ -1381,7 +1394,17 @@ function toggleEditArchiveReason_() {
       window.prompt("Copy candidate gateway link:", c.gatewayUrl);
     }
   }
-
+async function copyCurrentScoutId_() {
+    const sid = String(window.currentScoutId || "").trim();
+    if (!sid) return;
+    try {
+      if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(sid);
+      if (typeof showToast === "function") showToast(`📋 Copied ${sid}`);
+    } catch (err) {
+      window.prompt("Copy Scout ID:", sid);
+    }
+  }
   async function copyOwnerUrlToClipboard_(url, successMsg) {
     const cleanUrl = String(url || "").trim();
     if (!/^https?:\/\//i.test(cleanUrl)) {
