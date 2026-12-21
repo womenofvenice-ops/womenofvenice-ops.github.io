@@ -1088,9 +1088,12 @@ async function syncScoutGmailNow() {
       openSettings(check.error);
       return;
     }
-const deepScoutId = (new URLSearchParams(window.location.search).get("scoutId") || "").trim().toUpperCase();
+const urlParams = new URLSearchParams(window.location.search);
+    const deepScoutId = (urlParams.get("scoutId") || "").trim().toUpperCase();
+    const rawDeepTab = (urlParams.get("tab") || "").trim().toLowerCase();
+    const deepTab = (rawDeepTab === "intel" || rawDeepTab === "act" || rawDeepTab === "chat") ? rawDeepTab : undefined;
     if (/^SCT_[A-Z0-9]{4,20}$/.test(deepScoutId) && typeof openDeepLinkedScoutProfile_ === "function") {
-      openDeepLinkedScoutProfile_(deepScoutId);
+      openDeepLinkedScoutProfile_(deepScoutId, deepTab ? { initialTab: deepTab } : undefined);
     }
 if (typeof refreshArmedI8Banner === "function") {
       refreshArmedI8Banner();
