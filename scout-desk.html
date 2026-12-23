@@ -128,6 +128,10 @@
     <div id="analysisFocusWrap" style="display: none; margin-bottom: 4px;">
       <label for="analysisFocus">🎯 Analyst Question / Steering (Optional — does not alter bio)</label>
       <input type="text" id="analysisFocus" placeholder="e.g. Check credentials, red flags, or Milan availability..." autocomplete="off" oninput="updateAnalysisFocusBadge_()">
+    <label class="casting-toggle-pill" style="margin-bottom: 10px;" title="Persist this Focus as an Active Watch Objective so future emails/messages evaluate against it">
+        <input type="checkbox" id="intakePersistObjective">
+        <span>📌 Keep as Active Watch Objective</span>
+      </label>
     </div>   
     <button class="btn-primary" id="btnAnalyze" onclick="executeIntake()">
       ⚡ Initiate Directorial Due Diligence
