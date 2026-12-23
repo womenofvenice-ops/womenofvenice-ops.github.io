@@ -1536,4 +1536,47 @@
     flex-wrap: wrap;
     gap: 6px;
   }
+/* Track 1.5c: Network Overlaps & Deterministic Bridge Fallback Note */
+  .overlap-card {
+    background: #12171e;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-left: 3.5px solid #7dd3fc;
+    border-radius: 0 8px 8px 0;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+  }
+  .overlap-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .overlap-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    width: 100%;
+    text-align: left;
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    color: var(--text-main);
+    cursor: pointer;
+  }
+  .overlap-item:hover { border-color: var(--gold); }
+  .overlap-reasons {
+    font-size: 0.74rem;
+    color: #93c5fd;
+    margin-top: 2px;
+  }
+  .ai-fallback-note {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--amber);
+    margin-top: 10px;
+    margin-bottom: -4px;
+  }
+
 
