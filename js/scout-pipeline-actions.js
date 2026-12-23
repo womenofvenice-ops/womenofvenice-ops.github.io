@@ -420,6 +420,9 @@ function clearOpenWorkspaceIfMatches_(deletedScoutId) {
     window._currentWarmthReason = "";
     window._currentTrajectory = "";
     window._currentFollowThroughStats = null;
+window._currentNetworkOverlaps = [];
+    const overlapBox = document.getElementById("resNetworkOverlapBox");
+    if (overlapBox) overlapBox.style.display = "none";
     const watchBar = document.getElementById("resWatchBar");
     if (watchBar) watchBar.style.display = "none";
     const objBox = document.getElementById("resObjectiveBox");
@@ -1230,6 +1233,7 @@ async function askNetworkScouts() {
       : "";
 
     resultEl.innerHTML =
+      (res.aiGenerated === false ? `<div class="ai-fallback-note">⚡ Deterministic bridge &amp; keyword match (AI busy)</div>` : "") +
       `<div class="network-answer">${safeEscape(res.answer || "No matching contacts found.")}</div>` +
       `<div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 6px;">Scanned ${Number(res.totalScanned || 0)} contacts (shortlisted ${Number(res.candidatesPassed || 0)}).</div>` +
       cardsHtml;
