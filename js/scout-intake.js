@@ -765,12 +765,15 @@ const genBtn = document.getElementById("genericFileBtn");
     const castingChecked = Boolean(document.getElementById("intakeCastingToggle")?.checked);
     const analysisFocus = (document.getElementById("analysisFocus")?.value || "").trim();
 
+    const persistObjective = Boolean(document.getElementById("intakePersistObjective")?.checked && analysisFocus);
+
     const payload = {
       action: "intakeCandidate",
       scoutId: (intakeMode === "APPEND") ? selectedAppendScoutId : "",
       targetName: (intakeMode === "APPEND") ? selectedAppendName : "",
       notes: notes,
       analysisFocus: analysisFocus,
+      persistObjective: persistObjective,
       directedSector: castingChecked ? "TALENT" : "AUTO_DETECT",
       eventType: (intakeMode === "APPEND")
         ? (allAtts.length > 0 ? "MULTIMODAL_APPEND" : "FIELD_OBSERVATION")
@@ -789,6 +792,8 @@ const genBtn = document.getElementById("genericFileBtn");
       if (notesEl) notesEl.value = "";
       const focusEl = document.getElementById("analysisFocus");
       if (focusEl) focusEl.value = "";
+      const persistCb = document.getElementById("intakePersistObjective");
+      if (persistCb) persistCb.checked = false;
       const focusWrap = document.getElementById("analysisFocusWrap");
       if (focusWrap) focusWrap.style.display = "none";
       if (typeof updateAnalysisFocusBadge_ === "function") updateAnalysisFocusBadge_();
