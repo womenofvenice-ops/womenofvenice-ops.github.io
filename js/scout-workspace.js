@@ -846,6 +846,14 @@
       if (briefContent) briefContent.innerHTML = "";
       if (typeof toggleFeedbackWhyBox === "function") toggleFeedbackWhyBox(false);
     }
+    if (String(data.scoutId || "") !== prevActiveSid) {
+      window._currentWarmthReason = "";
+      window._currentTrajectory = "";
+      window._currentFollowThroughStats = null;
+    }
+    if (data.warmthReason !== undefined) window._currentWarmthReason = String(data.warmthReason || "");
+    if (data.trajectory !== undefined) window._currentTrajectory = String(data.trajectory || "");
+    if (data.followThroughStats !== undefined) window._currentFollowThroughStats = data.followThroughStats;
     window._activeChatScoutId = data.scoutId || "";
   if (typeof currentScoutId !== "undefined") currentScoutId = window.currentScoutId;
   if (typeof currentGatewayUrl !== "undefined") currentGatewayUrl = data.gatewayUrl || "";
