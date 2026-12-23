@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest-scout.json">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23f97316'/%3E%3C/svg%3E">
   <link rel="apple-touch-icon" href="logo-192.png">
-  <link rel="stylesheet" href="css/scout.css?v=3">
+  <link rel="stylesheet" href="css/scout.css?v=4">
 </head>
 <body>
 
@@ -309,6 +309,18 @@
         <div class="contact-edit-field">
           <label for="editConnectedTo">Connected Contacts (SCT_ID:REL_TYPE)</label>
           <input type="text" id="editConnectedTo" placeholder="SCT_1234ABCD:COLLEAGUE, SCT_5678EF90:REFERRED">
+        </div>
+        <div class="contact-edit-field">
+          <label for="editWatchState">Watch State</label>
+          <select id="editWatchState">
+            <option value="PASSIVE">PASSIVE (Default)</option>
+            <option value="ACTIVE_WATCH">ACTIVE_WATCH (Priority)</option>
+            <option value="MUTED">MUTED (Off for Good)</option>
+          </select>
+        </div>
+        <div class="contact-edit-field">
+          <label for="editObjective">Active Watch Objective (Optional, &le; 200 chars)</label>
+          <input type="text" id="editObjective" maxlength="200" placeholder="e.g. Verify Milan showroom role &amp; partnership intent">
         </div>
         <div class="contact-edit-field" style="grid-column: 1 / -1;">
           <label class="casting-toggle-pill" style="padding: 8px 12px;">
@@ -620,8 +632,9 @@
 </div>
 <div id="toast">Message copied to clipboard!</div>
 <script src="js/scout-api.js?v=2"></script>
-<script src="js/scout-intake.js?v=2"></script><script src="js/scout-workspace.js?v=4"></script>
-<script src="js/scout-pipeline-actions.js?v=4"></script>
+<script src="js/scout-intake.js?v=3"></script>
+<script src="js/scout-workspace.js?v=5"></script>
+<script src="js/scout-pipeline-actions.js?v=5"></script>
 
 </body>
 </html>
