@@ -68,6 +68,9 @@ function safeDomId(scoutId) {
     if (res.primaryDomain) c.primaryDomain = String(res.primaryDomain).trim().toUpperCase();
     if (res.entityMeta && typeof res.entityMeta === "object") c.entityMeta = res.entityMeta;
     if (res.liveWarmth != null) c.liveWarmth = res.liveWarmth;
+    if (res.warmthReason !== undefined) c.warmthReason = res.warmthReason;
+    if (res.trajectory !== undefined) c.trajectory = res.trajectory;
+    if (res.followThroughStats !== undefined) c.followThroughStats = res.followThroughStats;
     return c;
   }
 
