@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest-scout.json">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23f97316'/%3E%3C/svg%3E">
   <link rel="apple-touch-icon" href="logo-192.png">
-  <link rel="stylesheet" href="css/scout.css?v=4">
+<link rel="stylesheet" href="css/scout.css?v=5">
 </head>
 <body>
 
@@ -370,6 +370,11 @@
           </div>
           <div class="source-links-list" id="resSourcesList"></div>
         </div>
+<!-- 🕸️ Network Overlaps & Bridges (Col R-Free) -->
+        <div class="overlap-card" id="resNetworkOverlapBox" style="display: none;">
+          <div class="probes-title" style="color: #7dd3fc;">🕸️ Network Overlaps &amp; Warm Bridges</div>
+          <div class="overlap-list" id="resNetworkOverlapList"></div>
+        </div>
       </div>
 
       <!-- TAB 2: ACT & OUTREACH -->
@@ -391,7 +396,10 @@
 
         <div class="card-title" style="margin-top: 10px;">
           <span>Contextual Outreach</span>
-          <span style="font-weight: normal; color: var(--gold); font-size: 0.75rem;">Human-Approved</span>
+       <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn-pill push" id="btnDraftFromMove" onclick="draftFromNextMove()" title="Generate fresh elicitation draft from Recommended Next Move + Objective + Gaps">✉️ Draft From Next Move</button>
+            <span style="font-weight: normal; color: var(--gold); font-size: 0.75rem;">Human-Approved</span>
+          </div>
         </div>
 
         <div class="channel-nav">
@@ -633,8 +641,8 @@
 <div id="toast">Message copied to clipboard!</div>
 <script src="js/scout-api.js?v=2"></script>
 <script src="js/scout-intake.js?v=3"></script>
-<script src="js/scout-workspace.js?v=5"></script>
-<script src="js/scout-pipeline-actions.js?v=5"></script>
+  <script src="js/scout-workspace.js?v=6"></script>
+<script src="js/scout-pipeline-actions.js?v=6"></script>
 
 </body>
 </html>
