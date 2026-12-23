@@ -417,6 +417,13 @@ function clearOpenWorkspaceIfMatches_(deletedScoutId) {
     if (briefBox) briefBox.style.display = "none";
     const briefContent = document.getElementById("preMeetingBriefContent");
     if (briefContent) briefContent.innerHTML = "";
+    window._currentWarmthReason = "";
+    window._currentTrajectory = "";
+    window._currentFollowThroughStats = null;
+    const watchBar = document.getElementById("resWatchBar");
+    if (watchBar) watchBar.style.display = "none";
+    const objBox = document.getElementById("resObjectiveBox");
+    if (objBox) { objBox.innerText = ""; objBox.style.display = "none"; }
     if (typeof toggleFeedbackWhyBox === "function") toggleFeedbackWhyBox(false);
     if (typeof renderFeedbackUi_ === "function") renderFeedbackUi_({});
  const driveNoticeBox = document.getElementById("resDriveNoticeBox");
@@ -727,20 +734,24 @@ function renderActionQueue_() {
       stgCard.style.display = "none";
     } else {
       stgEl.innerHTML = stagings.map(it => {
-        const stgIdEsc = safeEscape(it.stagingId || "");
-        const appIcon = String(it.appTag || "").toUpperCase() === "INSTAGRAM" ? "📸" : "💬";
-        const appLbl = safeEscape(it.appLabel || (String(it.appTag || "").toUpperCase() === "INSTAGRAM" ? "Instagram DM" : "WhatsApp"));
+        const rawStgId = String(it.stagingId || "");
+        const stgIdEsc = safeEscape(rawStgId);
+        const stgDomId = safeDomId(rawStgId);
+        const appUpper = String(it.appTag || "").toUpperCase();
+        const appIcon = appUpper === "INSTAGRAM" ? "📸" : (appUpper === "CALENDAR" ? "📅" : "💬");
+        const appLbl = safeEscape(it.appLabel || (appUpper === "INSTAGRAM" ? "Instagram DM" : (appUpper === "CALENDAR" ? "Calendar" : "WhatsApp")));
         const reasonStr = String(it.reason || "UNMATCHED").toUpperCase();
         const reasonCls = reasonStr === "AMBIGUOUS" ? "AMBIGUOUS" : "UNMATCHED";
         const hintParts = [];
         if (it.handleHint) hintParts.push(it.handleHint);
         if (it.phoneHint) hintParts.push(it.phoneHint);
+        if (it.emailHint) hintParts.push(it.emailHint);
         const d = it.timestamp ? new Date(it.timestamp) : null;
         const timeStr = (d && !isNaN(d.getTime())) ? d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
         if (timeStr) hintParts.push(timeStr);
         const metaLine = hintParts.length ? ` · ${safeEscape(hintParts.join(" · "))}` : "";
         const warnNote = (reasonStr === "AMBIGUOUS")
-          ? `<div style="font-size: 0.72rem; color: var(--amber); margin-top: 2px;">⚠️ Name matches multiple contacts — Create Lead &amp; Merge if needed.</div>`
+          ? `<div style="font-size: 0.72rem; color: var(--amber); margin-top: 2px;">⚠️ Name matches multiple contacts — Link to exact contact or Create Lead.</div>`
           : "";
         return `
           <div class="action-row-item" data-staging-id="${stgIdEsc}">
@@ -750,8 +761,13 @@ function renderActionQueue_() {
               ${warnNote}
             </div>
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button type="button" class="btn-pill" data-staging-id="${stgIdEsc}" onclick="toggleStagingLinkPicker_(this.dataset.stagingId)">🔗 Link</button>
               <button type="button" class="btn-pill push" data-staging-id="${stgIdEsc}" data-decision="CREATE_LEAD" onclick="resolveNotifStagingItem(this.dataset.stagingId, this.dataset.decision, this)">➕ Create Lead</button>
               <button type="button" class="btn-pill danger" data-staging-id="${stgIdEsc}" data-decision="DISMISS" onclick="resolveNotifStagingItem(this.dataset.stagingId, this.dataset.decision, this)">✕ Dismiss</button>
+            </div>
+            <div class="stg-link-box" id="stgLinkBox_${stgDomId}" style="display: none;">
+              <input type="text" id="stgLinkInput_${stgDomId}" placeholder="Search existing contact (name, handle, email)..." autocomplete="off" data-staging-id="${stgIdEsc}" oninput="searchStagingLinkTarget_(this.dataset.stagingId, this.value)">
+              <div class="stg-link-results" id="stgLinkResults_${stgDomId}"></div>
             </div>
           </div>
         `;
@@ -763,7 +779,7 @@ function renderActionQueue_() {
     if (!commits.length) {
       commitEl.innerHTML = `<div style="color: var(--text-muted); font-size: 0.84rem;">No open commitments across active contacts.</div>`;
     } else {
-      commitEl.innerHTML = commits.map(cm => {
+      const renderCommitRow = cm => {
         const disabledAttr = !cm.eventId ? 'disabled title="Legacy commitment missing eventId"' : "";
         const sidEsc = safeEscape(cm.scoutId || "");
         return `
@@ -772,9 +788,26 @@ function renderActionQueue_() {
               <input type="checkbox" data-scout-id="${sidEsc}" data-event-id="${safeEscape(cm.eventId || "")}" data-commit-idx="${Number(cm.commitIdx || 0)}" ${disabledAttr} onchange="toggleActionQueueCommitment(this)">
               <span><b>${safeEscape(cm.fullName || cm.name || "Contact")}</b> <span style="color: var(--gold);">[${safeEscape(cm.owner || "Team")}]</span>: ${safeEscape(cm.action || "")}${cm.due_hint ? ` <em style="color: var(--gold);">(${safeEscape(cm.due_hint)})</em>` : ""}</span>
             </label>
- <button type="button" class="btn-pill push" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true, initialTab: 'act', triggerBtn: this })">📂 Open</button>          </div>
+            <button type="button" class="btn-pill push" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true, initialTab: 'act', triggerBtn: this })">📂 Open</button>
+          </div>
         `;
-      }).join("");
+      };
+      const isMineFn = cm => {
+        const side = String((cm && cm.commitmentSide) || "").toUpperCase();
+        if (side === "MINE") return true;
+        if (side === "THEIRS") return false;
+        return /^(claudio|me|i|team|wov)$/i.test(String((cm && cm.owner) || "Team").trim());
+      };
+      const myCommits = commits.filter(isMineFn);
+      const theirCommits = commits.filter(cm => !isMineFn(cm));
+      const cSections = [];
+      if (myCommits.length) {
+        cSections.push(`<div class="commit-group-title">📌 My Promises (${myCommits.length})</div>${myCommits.map(renderCommitRow).join("")}`);
+      }
+      if (theirCommits.length) {
+        cSections.push(`<div class="commit-group-title">🤝 Owed By Contact (${theirCommits.length})</div>${theirCommits.map(renderCommitRow).join("")}`);
+      }
+      commitEl.innerHTML = cSections.join("");
     }
   }
 
@@ -785,16 +818,20 @@ function renderActionQueue_() {
       nudgeEl.innerHTML = nudges.map(nd => {
         const sidEsc = safeEscape(nd.scoutId || "");
         const nType = String(nd.nudgeType || "COOLING_14D");
-        const safeTypeCls = (nType === "NEEDS_REPLY" || nType === "AWAITING_REPLY_5D") ? nType : "COOLING_14D";
-        const nLabel = nType === "NEEDS_REPLY" ? "NEEDS REPLY" : (nType === "AWAITING_REPLY_5D" ? "AWAITING REPLY" : "COOLING");
+        const safeTypeCls = (nType === "NEEDS_REPLY" || nType === "AWAITING_REPLY_5D" || nType === "ACTIVATE_72H") ? nType : "COOLING_14D";
+        const nLabel = nType === "NEEDS_REPLY" ? "NEEDS REPLY" : (nType === "AWAITING_REPLY_5D" ? "AWAITING REPLY" : (nType === "ACTIVATE_72H" ? "ACTIVATE 72H" : "COOLING"));
+        const isAlreadyActive = String(nd.watchState || "").toUpperCase() === "ACTIVE_WATCH";
         return `
           <div class="action-row-item">
             <div style="flex: 1; min-width: 200px;">
               <div><span class="nudge-pill ${safeTypeCls}">${nLabel}</span><strong>${safeEscape(nd.fullName || nd.name || "Contact")}</strong> <span class="domain-chip">${safeEscape(String(nd.primaryDomain || "GENERAL").replace(/_/g, " "))}</span>${nd.liveWarmth != null ? ` <span class="scope-chip">🔥 ${Number(nd.liveWarmth)}%</span>` : ""}${nd.preferredChannel ? ` <span class="scope-chip">📡 ${safeEscape(nd.preferredChannel)}</span>` : ""}</div>
-              <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px;">${safeEscape(nd.summary || "")}</div>
+              <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px;">${safeEscape(nd.summary || "")}${nd.warmthReason ? ` · ${safeEscape(nd.warmthReason)}` : ""}</div>
             </div>
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-              <button type="button" class="btn-pill" data-scout-id="${sidEsc}" onclick="snoozeActionNudge(this.dataset.scoutId, this)">💤 Snooze 7d</button>
+              ${!isAlreadyActive ? `<button type="button" class="btn-pill push" data-scout-id="${sidEsc}" onclick="setNudgeWatchState(this.dataset.scoutId, 'ACTIVE_WATCH', this)" title="Boost to Active Watch">⚡</button>` : ""}
+              <button type="button" class="btn-pill" data-scout-id="${sidEsc}" onclick="snoozeActionNudge(this.dataset.scoutId, this, 7)">💤 7d</button>
+              <button type="button" class="btn-pill" data-scout-id="${sidEsc}" onclick="snoozeActionNudge(this.dataset.scoutId, this, 30)">💤 30d</button>
+              <button type="button" class="btn-pill danger" data-scout-id="${sidEsc}" onclick="setNudgeWatchState(this.dataset.scoutId, 'MUTED', this)" title="Mute permanently">🔇</button>
               <button type="button" class="btn-pill push" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true, initialTab: 'act', triggerBtn: this })">📂 Open</button>
             </div>
           </div>
@@ -802,7 +839,6 @@ function renderActionQueue_() {
       }).join("");
     }
   }
-
   if (revCard && revEl) {
     const validReviews = reviews.filter(it => it && /^https?:\/\//i.test(String(it.url || "").trim()));
     if (!validReviews.length) {
@@ -918,15 +954,16 @@ async function toggleActionQueueCommitment(checkboxEl) {
   }
 }
 
-async function snoozeActionNudge(scoutId, btnEl) {
+async function snoozeActionNudge(scoutId, btnEl, daysOpt) {
   const reqScoutId = String(scoutId || "").trim();
   if (!reqScoutId || (btnEl && btnEl.disabled)) return;
+  const days = (Number(daysOpt) > 0) ? Math.min(Math.floor(Number(daysOpt)), 90) : 7;
 
-  const origText = btnEl ? btnEl.innerText : "💤 Snooze 7d";
+  const origText = btnEl ? btnEl.innerText : `💤 ${days}d`;
   if (btnEl) { btnEl.disabled = true; btnEl.innerText = "⏳..."; }
 
   try {
-    const res = await postScoutApi({ action: "snoozeScoutAction", scoutId: reqScoutId, days: 7 });
+    const res = await postScoutApi({ action: "snoozeScoutAction", scoutId: reqScoutId, days: days });
     if (!res || !res.ok) throw new Error((res && res.error) || "Failed to snooze.");
 
     cachedActionQueue.followUpNudges = (cachedActionQueue.followUpNudges || []).filter(n => n && n.scoutId !== reqScoutId);
@@ -935,11 +972,178 @@ async function snoozeActionNudge(scoutId, btnEl) {
     if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(res);
     if (window.currentScoutId === reqScoutId && res.entityMeta) {
       window._currentProfileMeta = res.entityMeta;
+      if (typeof renderWorkspaceWatchUi_ === "function") renderWorkspaceWatchUi_({ entityMeta: res.entityMeta });
     }
-    if (typeof showToast === "function") showToast("💤 Snoozed for 7 days.");
+    if (typeof showToast === "function") showToast(`💤 Snoozed for ${days} days.`);
   } catch (err) {
     alert("⚠️ Snooze notice: " + (err && err.message ? err.message : err));
     if (btnEl) { btnEl.disabled = false; btnEl.innerText = origText; }
+  }
+}
+
+async function setNudgeWatchState(scoutId, nextState, btnEl) {
+  const reqScoutId = String(scoutId || "").trim();
+  if (!reqScoutId || (btnEl && btnEl.disabled)) return;
+
+  const origText = btnEl ? btnEl.innerText : "";
+  if (btnEl) { btnEl.disabled = true; btnEl.innerText = "⏳"; }
+  try {
+    const res = await postScoutApi({ action: "setWatchState", scoutId: reqScoutId, watchState: nextState });
+    if (!res || !res.ok) throw new Error((res && res.error) || "Failed to update watch state.");
+
+    if (nextState === "MUTED") {
+      cachedActionQueue.followUpNudges = (cachedActionQueue.followUpNudges || []).filter(n => n && n.scoutId !== reqScoutId);
+    } else if (Array.isArray(cachedActionQueue.followUpNudges)) {
+      cachedActionQueue.followUpNudges.forEach(n => {
+        if (n && n.scoutId === reqScoutId) {
+          n.watchState = nextState;
+          if (res.liveWarmth != null) n.liveWarmth = res.liveWarmth;
+          if (res.warmthReason !== undefined) n.warmthReason = res.warmthReason;
+        }
+      });
+    }
+    renderActionQueue_();
+
+    if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(res);
+    if (window.currentScoutId === reqScoutId && res.entityMeta) {
+      window._currentProfileMeta = res.entityMeta;
+      if (typeof renderWorkspaceWatchUi_ === "function") renderWorkspaceWatchUi_(res);
+    }
+    if (typeof showToast === "function") {
+      showToast(nextState === "MUTED" ? "🔇 Muted permanently." : "⚡ Boosted to Active Watch!");
+    }
+  } catch (err) {
+    alert("⚠️ Watch state notice: " + (err && err.message ? err.message : err));
+    if (btnEl) { btnEl.disabled = false; btnEl.innerText = origText; }
+  }
+}
+
+function toggleStagingLinkPicker_(stagingId) {
+  const domId = safeDomId(stagingId);
+  const box = document.getElementById(`stgLinkBox_${domId}`);
+  const inp = document.getElementById(`stgLinkInput_${domId}`);
+  if (!box) return;
+  const nextShow = (box.style.display === "none" || !box.style.display);
+  box.style.display = nextShow ? "block" : "none";
+  if (nextShow && inp) inp.focus();
+}
+
+function searchStagingLinkTarget_(stagingId, rawQuery) {
+  const query = String(rawQuery || "").trim().toLowerCase();
+  const domId = safeDomId(stagingId);
+  const resEl = document.getElementById(`stgLinkResults_${domId}`);
+  if (!resEl) return;
+
+  if (!window._stgSearchTimers) window._stgSearchTimers = {};
+  if (!window._stgSearchTokens) window._stgSearchTokens = {};
+  clearTimeout(window._stgSearchTimers[domId]);
+  const myTok = (window._stgSearchTokens[domId] = (window._stgSearchTokens[domId] || 0) + 1);
+
+  if (query.length < 2) {
+    resEl.innerHTML = "";
+    return;
+  }
+
+  const safeEscape = (typeof escapeHtml === "function")
+    ? escapeHtml
+    : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  const stgEsc = safeEscape(stagingId);
+
+  let localMatches = [];
+  if (Array.isArray(cachedCandidates)) {
+    localMatches = cachedCandidates.filter(c => {
+      if (!c || !c.scoutId) return false;
+      const st = String(c.engagementStage || c.nurtureStatus || "").trim().toUpperCase();
+      if (st === "ARCHIVED") return false;
+      return (c.fullName && c.fullName.toLowerCase().includes(query)) ||
+             (c.primaryHandle && c.primaryHandle.toLowerCase().includes(query)) ||
+             (c.contactEmail && c.contactEmail.toLowerCase().includes(query)) ||
+             c.scoutId.toLowerCase().includes(query);
+    }).slice(0, 5);
+  }
+
+  const renderHits = hits => {
+    if (!hits.length) {
+      resEl.innerHTML = `<span style="font-size:0.75rem;color:var(--text-muted);">No matching active contacts.</span>`;
+      return;
+    }
+    resEl.innerHTML = hits.map(m => {
+      const mSid = safeEscape(m.scoutId);
+      const mName = safeEscape(m.fullName || "Contact");
+      const mMeta = safeEscape(m.primaryHandle || m.contactEmail || m.scoutId);
+      return `<button type="button" class="btn-pill push" data-staging-id="${stgEsc}" data-scout-id="${mSid}" onclick="linkStagedToScout_(this.dataset.stagingId, this.dataset.scoutId, this)">🔗 ${mName} (${mMeta})</button>`;
+    }).join("");
+  };
+
+  if (localMatches.length) renderHits(localMatches);
+  else resEl.innerHTML = `<span style="font-size:0.75rem;color:var(--text-muted);">Searching...</span>`;
+
+  window._stgSearchTimers[domId] = setTimeout(async () => {
+    if (myTok !== window._stgSearchTokens[domId]) return;
+    try {
+      const res = await postScoutApi({ action: "searchScoutProfiles", query: query });
+      if (myTok !== window._stgSearchTokens[domId]) return;
+      if (res && res.ok && Array.isArray(res.matches)) {
+        const seen = new Set(localMatches.map(x => x.scoutId));
+        const combined = localMatches.concat(res.matches.filter(m => m && !seen.has(m.scoutId))).slice(0, 6);
+        renderHits(combined);
+      } else if (!localMatches.length) {
+        renderHits([]);
+      }
+    } catch (e) {
+      if (myTok === window._stgSearchTokens[domId] && !localMatches.length) renderHits([]);
+    }
+  }, 280);
+}
+
+async function linkStagedToScout_(stagingId, targetScoutId, btnEl) {
+  const cleanStg = String(stagingId || "").trim();
+  const cleanSid = String(targetScoutId || "").trim();
+  if (!cleanStg || !cleanSid || cleanSid.indexOf("SCT_") !== 0) return;
+  if (btnEl && btnEl.disabled) return;
+
+  const rowEl = btnEl ? btnEl.closest(".action-row-item") : null;
+  const rowBtns = rowEl ? Array.from(rowEl.querySelectorAll("button")) : (btnEl ? [btnEl] : []);
+  const origText = btnEl ? btnEl.innerText : "";
+
+  rowBtns.forEach(b => { b.disabled = true; });
+  if (btnEl) btnEl.innerText = "⏳ Linking...";
+
+  try {
+    const res = await postScoutApi({
+      action: "resolveNotifStaging",
+      stagingId: cleanStg,
+      decision: "LINK_TO_SCOUT",
+      scoutId: cleanSid
+    });
+    if (!res || !res.ok) throw new Error((res && res.error) || "Failed to link staged item.");
+
+    cachedActionQueue.notifStagingItems = (cachedActionQueue.notifStagingItems || []).filter(it => it && it.stagingId !== cleanStg);
+    renderActionQueue_();
+    window._actionsLoadedOnce = false;
+    if (typeof fetchPipeline === "function") fetchPipeline(true);
+    if (typeof fetchActionQueue === "function") await fetchActionQueue(true);
+    if (window.currentScoutId === cleanSid) {
+      try {
+        const profRes = await postScoutApi({ action: "getScoutProfile", scoutId: cleanSid });
+        if (profRes && profRes.ok && window.currentScoutId === cleanSid) {
+          if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(profRes);
+          if (typeof renderCandidateProfile === "function") {
+            const backBtn = document.getElementById("btnBackToPipeline");
+            renderCandidateProfile(profRes, {
+              preservePipelineCache: true,
+              fromPipeline: Boolean(backBtn && backBtn.style.display !== "none"),
+              skipScroll: true
+            });
+          }
+        }
+      } catch (eRefWs) {}
+    }
+    if (typeof showToast === "function") showToast(`🔗 Linked & updated aliases for ${cleanSid}!`);
+  } catch (err) {
+    alert("⚠️ Link notice: " + (err && err.message ? err.message : err));
+    rowBtns.forEach(b => { b.disabled = false; });
+    if (btnEl) btnEl.innerText = origText;
   }
 }
 async function resolveNotifStagingItem(stagingId, decision, btnEl) {
