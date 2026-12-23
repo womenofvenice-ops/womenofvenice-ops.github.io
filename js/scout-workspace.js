@@ -604,7 +604,212 @@
     window._currentMentionedEntities = collectedEnts;
     refreshMentionedEntitiesLinks_();
   }
-  
+  function renderDossierWithTags_(rawText, safeEscape) {
+    const escaped = safeEscape(String(rawText || ""));
+    return escaped
+      .replace(/\[FIELD_VERBATIM\]/g, '<span class="prov-tag prov-field">[FIELD_VERBATIM]</span>')
+      .replace(/\[WEB_CORROBORATED\]/g, '<span class="prov-tag prov-web">[WEB_CORROBORATED]</span>')
+      .replace(/\[INFERRED\]/g, '<span class="prov-tag prov-inferred">[INFERRED]</span>')
+      .replace(/\[SUPERSEDED\]/g, '<span class="prov-tag prov-superseded">[SUPERSEDED]</span>')
+      .replace(/\[PRIOR_ANALYSIS\]/g, '<span class="prov-tag prov-prior">[PRIOR_ANALYSIS]</span>');
+  }
+
+  function renderWorkspaceWatchUi_(dataOpt) {
+    const bar = document.getElementById("resWatchBar");
+    const pill = document.getElementById("resWatchPill");
+    const wMetaEl = document.getElementById("resWarmthMeta");
+    const relEl = document.getElementById("resReliabilityChip");
+    const objBox = document.getElementById("resObjectiveBox");
+    const boostBtn = document.getElementById("btnBoostWatch");
+    const passiveBtn = document.getElementById("btnPassiveWatch");
+    const muteBtn = document.getElementById("btnMuteWatch");
+    const unmuteBtn = document.getElementById("btnUnmuteWatch");
+    const snzSel = document.getElementById("wsSnoozeSelect");
+
+    if (dataOpt && dataOpt.warmthReason !== undefined) window._currentWarmthReason = String(dataOpt.warmthReason || "");
+    if (dataOpt && dataOpt.trajectory !== undefined) window._currentTrajectory = String(dataOpt.trajectory || "");
+    if (dataOpt && dataOpt.followThroughStats !== undefined) window._currentFollowThroughStats = dataOpt.followThroughStats;
+
+    const meta = (dataOpt && dataOpt.entityMeta && typeof dataOpt.entityMeta === "object")
+      ? dataOpt.entityMeta
+      : (window._currentProfileMeta || {});
+    const watchSt = String(meta.watchState || "PASSIVE").trim().toUpperCase();
+    const snzMs = meta.snoozedUntil ? new Date(meta.snoozedUntil).getTime() : 0;
+    const isSnoozed = Boolean(snzMs && !isNaN(snzMs) && snzMs > Date.now());
+
+    if (bar && pill) {
+      let pillCls = "watch-pill";
+      let pillTxt = watchSt === "ACTIVE_WATCH" ? "⚡ ACTIVE WATCH" : (watchSt === "MUTED" ? "🔇 MUTED" : "PASSIVE");
+      if (watchSt === "ACTIVE_WATCH") pillCls += " active-watch";
+      else if (watchSt === "MUTED") pillCls += " muted";
+      if (isSnoozed) {
+        pillCls += " snoozed";
+        pillTxt += ` · 💤 Until ${new Date(snzMs).toLocaleDateString()}`;
+      }
+      pill.className = pillCls;
+      pill.innerText = pillTxt;
+      bar.style.display = "flex";
+    }
+
+    if (boostBtn) boostBtn.style.display = (watchSt !== "ACTIVE_WATCH") ? "inline-flex" : "none";
+    if (passiveBtn) passiveBtn.style.display = (watchSt === "ACTIVE_WATCH") ? "inline-flex" : "none";
+    if (muteBtn) muteBtn.style.display = (watchSt !== "MUTED") ? "inline-flex" : "none";
+    if (unmuteBtn) unmuteBtn.style.display = (watchSt === "MUTED") ? "inline-flex" : "none";
+    if (snzSel) snzSel.value = "";
+
+    if (wMetaEl) {
+      const reasonStr = String(window._currentWarmthReason || "").trim();
+      const trajStr = String(window._currentTrajectory || "").trim().toUpperCase();
+      const parts = [];
+      if (trajStr && trajStr !== "COLD") parts.push(trajStr);
+      if (reasonStr) parts.push(reasonStr);
+      if (parts.length > 0) {
+        wMetaEl.innerText = parts.join(" · ");
+        wMetaEl.style.display = "inline";
+      } else {
+        wMetaEl.innerText = "";
+        wMetaEl.style.display = "none";
+      }
+    }
+
+    if (relEl) {
+      const fStats = window._currentFollowThroughStats;
+      if (fStats && fStats.totalCount > 0 && fStats.followThroughRatio != null) {
+        relEl.innerText = `🤝 Follow-Through: ${fStats.doneCount}/${fStats.totalCount} (${fStats.followThroughRatio}%)`;
+        relEl.style.display = "inline-block";
+      } else {
+        relEl.innerText = "";
+        relEl.style.display = "none";
+      }
+    }
+
+    if (objBox) {
+      const objStr = String(meta.objective || "").trim();
+      if (objStr) {
+        objBox.innerText = `🎯 Objective: ${objStr}`;
+        objBox.style.display = "block";
+      } else {
+        objBox.innerText = "";
+        objBox.style.display = "none";
+      }
+    }
+  }
+
+  async function setWorkspaceWatchState(nextState) {
+    const reqScoutId = String(window.currentScoutId || "").trim();
+    if (!reqScoutId || reqScoutId.indexOf("SCT_") !== 0) return;
+
+    const btnIds = ["btnBoostWatch", "btnPassiveWatch", "btnMuteWatch", "btnUnmuteWatch"];
+    btnIds.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
+    try {
+      const res = await postScoutApi({
+        action: "setWatchState",
+        scoutId: reqScoutId,
+        watchState: nextState
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || "Failed to update watch state.");
+      if (window.currentScoutId !== reqScoutId) return;
+
+      if (res.entityMeta) window._currentProfileMeta = res.entityMeta;
+      if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(res);
+      renderWorkspaceWatchUi_(res);
+      const editWatchEl = document.getElementById("editWatchState");
+      if (editWatchEl && res.watchState) editWatchEl.value = res.watchState;
+      if (res.liveWarmth != null) {
+        const wBadge = document.getElementById("resWarmthBadge");
+        if (wBadge) {
+          const wVal = Math.max(0, Math.min(100, Number(res.liveWarmth) || 0));
+          const wCls = wVal >= 65 ? "hot" : (wVal >= 25 ? "warm" : "");
+          wBadge.className = "warmth-badge" + (wCls ? (" " + wCls) : "");
+          wBadge.innerText = `🔥 ${wVal}% Warmth`;
+          wBadge.style.display = "inline-block";
+        }
+      }
+      window._actionsLoadedOnce = false;
+      if (typeof showToast === "function") {
+        showToast(nextState === "ACTIVE_WATCH" ? "⚡ Boosted to Active Watch!" : (nextState === "MUTED" ? "🔇 Muted permanently from proactive triggers." : "↺ Set to Passive."));
+      }
+    } catch (err) {
+      alert("⚠️ Watch state notice: " + (err && err.message ? err.message : err));
+    } finally {
+      btnIds.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = false; });
+    }
+  }
+
+  async function snoozeWorkspaceFromSelect(selectEl) {
+    if (!selectEl) return;
+    const rawVal = String(selectEl.value || "").trim();
+    if (rawVal === "") return;
+    const reqScoutId = String(window.currentScoutId || "").trim();
+    if (!reqScoutId || reqScoutId.indexOf("SCT_") !== 0) { selectEl.value = ""; return; }
+
+    const daysNum = Number(rawVal);
+    selectEl.disabled = true;
+    try {
+      const payload = (daysNum === 0)
+        ? { action: "snoozeScoutAction", scoutId: reqScoutId, clear: true }
+        : { action: "snoozeScoutAction", scoutId: reqScoutId, days: daysNum };
+      const res = await postScoutApi(payload);
+      if (!res || !res.ok) throw new Error((res && res.error) || "Snooze failed.");
+      if (window.currentScoutId !== reqScoutId) return;
+
+      if (res.entityMeta) window._currentProfileMeta = res.entityMeta;
+      if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(res);
+      renderWorkspaceWatchUi_({ entityMeta: window._currentProfileMeta });
+      window._actionsLoadedOnce = false;
+      if (typeof showToast === "function") {
+        showToast(daysNum === 0 ? "↺ Snooze cleared." : `💤 Snoozed for ${daysNum} days.`);
+      }
+    } catch (err) {
+      alert("⚠️ Snooze notice: " + (err && err.message ? err.message : err));
+    } finally {
+      selectEl.disabled = false;
+      selectEl.value = "";
+    }
+  }
+
+  async function runDeepReconWorkspace() {
+    const btn = document.getElementById("btnDeepRecon");
+    const reqScoutId = String(window.currentScoutId || "").trim();
+    if (!btn || btn.disabled || !reqScoutId || reqScoutId.indexOf("SCT_") !== 0) return;
+
+    const curObj = String((window._currentProfileMeta && window._currentProfileMeta.objective) || "").trim();
+    const objPrompt = window.prompt("Investigation Objective for Deep Recon (optional — press OK to run, Cancel to abort):", curObj);
+    if (objPrompt === null) return;
+
+    const orig = btn.innerText;
+    btn.disabled = true;
+    btn.innerText = "⏳ Recon...";
+    try {
+      const res = await postScoutApi({
+        action: "deepReconScout",
+        scoutId: reqScoutId,
+        objective: String(objPrompt || "").trim().slice(0, 200),
+        forceRefresh: true
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || "Deep Recon failed.");
+
+      if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(res);
+      window._actionsLoadedOnce = false;
+      if (window.currentScoutId === reqScoutId) {
+        const backBtn = document.getElementById("btnBackToPipeline");
+        const wasFromPipeline = Boolean(backBtn && backBtn.style.display !== "none");
+        renderCandidateProfile(res, {
+          preservePipelineCache: true,
+          fromPipeline: wasFromPipeline,
+          initialTab: "intel",
+          skipScroll: true
+        });
+      }
+      if (typeof showToast === "function") showToast("🕵️ Deep Recon Matrix updated!");
+    } catch (err) {
+      alert("⚠️ Deep Recon notice: " + (err && err.message ? err.message : err));
+    } finally {
+      btn.disabled = false;
+      btn.innerText = orig;
+    }
+  }
+
   // =========================================================================
   // 🎯 CANDIDATE PROFILE RENDERER (Hardened Production · Crash-Safe)
   // Scope-Synchronized · Null-Shielded · Audio Teardown · Safe Array Mutate
