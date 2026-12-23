@@ -810,7 +810,7 @@ const scopeRow = document.getElementById("resScopeRow");
   }
 
   if (typeof renderFeedbackUi_ === "function") renderFeedbackUi_(profMeta);
-
+  if (typeof renderWorkspaceWatchUi_ === "function") renderWorkspaceWatchUi_(data);
   const editPanel = document.getElementById("contactEditPanel");
   if (editPanel) editPanel.style.display = "none";
 
@@ -888,6 +888,13 @@ const scopeRow = document.getElementById("resScopeRow");
   }
   if (editArchEl) editArchEl.value = "";
   if (typeof toggleEditArchiveReason_ === "function") toggleEditArchiveReason_();
+  const editWatchEl = document.getElementById("editWatchState");
+  const editObjEl = document.getElementById("editObjective");
+  if (editWatchEl) {
+    const wsCur = String(profMeta.watchState || "PASSIVE").trim().toUpperCase();
+    editWatchEl.value = ["PASSIVE", "ACTIVE_WATCH", "MUTED"].includes(wsCur) ? wsCur : "PASSIVE";
+  }
+  if (editObjEl) editObjEl.value = String(profMeta.objective || "");
   const promoWsBtn = document.getElementById("btnPromoteWorkspace");
   if (promoWsBtn) {
     promoWsBtn.disabled = isAlreadyPromoted;
@@ -942,7 +949,12 @@ if (isAmbiguousWeb) {
   // 3. Render Living Dossier Text
   const dossierEl = document.getElementById("resDossier");
   if (dossierEl) {
-    dossierEl.innerText = data.dossier || "Living entity chronicle updated.";
+    const rawDossierStr = data.dossier || "Living entity chronicle updated.";
+    if (typeof renderDossierWithTags_ === "function") {
+      dossierEl.innerHTML = renderDossierWithTags_(rawDossierStr, safeEscape);
+    } else {
+      dossierEl.innerText = rawDossierStr;
+    }
   }
 
   // 4. Render Active Directorial Probes
@@ -1331,6 +1343,8 @@ function toggleEditArchiveReason_() {
       locationTag: locationTag,
       introducedBy: introducedBy,
       connectedTo: connectedTo,
+      watchState: String(document.getElementById("editWatchState")?.value || "PASSIVE").trim().toUpperCase(),
+      objective: String(document.getElementById("editObjective")?.value || "").trim().slice(0, 200),
       secondaryEmails: secondaryEmails,
       secondaryHandles: secondaryHandles,
       secondaryPhones: secondaryPhones
