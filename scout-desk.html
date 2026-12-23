@@ -176,12 +176,34 @@
     <div class="ws-header-secondary">
       <button type="button" class="btn-pill" id="btnEditContact" onclick="toggleContactEditPanel()">✏️ Edit</button>
       <button type="button" class="btn-pill" id="btnAppendCurrent" onclick="appendToCurrentWorkspaceProfile()">📎 Append</button>
+      <button type="button" class="btn-pill recon" id="btnDeepRecon" onclick="runDeepReconWorkspace()" title="Run Plan → Parallel Local+EN OSINT → Deep Web Read → Strategic Matrix">🕵️ Deep Recon</button>
       <button type="button" class="btn-pill" id="btnPromoteWorkspace" onclick="promoteCurrentWorkspaceCandidate()">⚡ Push to Audition Desk</button>
       <button type="button" class="btn-pill push" id="btnCopyOwnerScreener" style="display: none;" onclick="copyOwnerScreenerLink()" title="Private Owner Link (includes ?cid= Owner Mode — send only to this candidate)">🔗 Owner Screener</button>
       <a class="btn-pill" id="resVaultLink" href="#" target="_blank" rel="noopener noreferrer" style="display: none;">🗂️ Vault</a>
       <button type="button" class="btn-pill danger" id="btnWipeWorkspace" onclick="handleDoubleTapDelete(window.currentScoutId, this)" title="Double-tap within 4s to permanently wipe this contact &amp; Vault media">🗑️ Wipe</button>
     </div>
     <div class="drive-notice-box" id="resDriveNoticeBox" style="display: none;"></div>
+    <div class="watch-bar" id="resWatchBar" style="display: none;">
+      <div class="watch-bar-left">
+        <span class="watch-pill" id="resWatchPill">PASSIVE</span>
+        <span class="warmth-reason-line" id="resWarmthMeta" style="display: none;"></span>
+        <span class="reliability-chip" id="resReliabilityChip" style="display: none;"></span>
+      </div>
+      <div class="watch-bar-actions">
+        <button type="button" class="btn-pill push" id="btnBoostWatch" onclick="setWorkspaceWatchState('ACTIVE_WATCH')">⚡ Boost</button>
+        <button type="button" class="btn-pill" id="btnPassiveWatch" style="display: none;" onclick="setWorkspaceWatchState('PASSIVE')">↺ Passive</button>
+        <select id="wsSnoozeSelect" class="ws-snooze-select" aria-label="Snooze nudges" onchange="snoozeWorkspaceFromSelect(this)">
+          <option value="">💤 Snooze...</option>
+          <option value="7">💤 7 days</option>
+          <option value="14">💤 14 days</option>
+          <option value="30">💤 30 days</option>
+          <option value="0">↺ Clear Snooze</option>
+        </select>
+        <button type="button" class="btn-pill danger" id="btnMuteWatch" onclick="setWorkspaceWatchState('MUTED')">🔇 Mute</button>
+        <button type="button" class="btn-pill" id="btnUnmuteWatch" style="display: none;" onclick="setWorkspaceWatchState('PASSIVE')">🔊 Unmute</button>
+      </div>
+    </div>
+    <div class="objective-banner" id="resObjectiveBox" style="display: none;"></div>
     <!-- Inline Taste Memory Reason Drawer -->
     <div class="feedback-why-box" id="feedbackWhyBox" style="display: none;">
       <label for="feedbackWhyInput" style="font-size: 0.72rem; margin-bottom: 6px;">Optional: Why did you rate <span id="feedbackWhyVoteLabel">this</span>? (Helps Gemini learn your taste)</label>
