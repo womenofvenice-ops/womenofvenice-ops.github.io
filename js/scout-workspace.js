@@ -1556,12 +1556,16 @@ function toggleEditArchiveReason_() {
       locationTag: locationTag,
       introducedBy: introducedBy,
       connectedTo: connectedTo,
-      watchState: String(document.getElementById("editWatchState")?.value || "PASSIVE").trim().toUpperCase(),
       objective: String(document.getElementById("editObjective")?.value || "").trim().slice(0, 200),
       secondaryEmails: secondaryEmails,
       secondaryHandles: secondaryHandles,
       secondaryPhones: secondaryPhones
     };
+    const prevWatchVal = String((window._currentProfileMeta && window._currentProfileMeta.watchState) || "PASSIVE").trim().toUpperCase();
+    const nextWatchVal = String(document.getElementById("editWatchState")?.value || "PASSIVE").trim().toUpperCase();
+    if (nextWatchVal && nextWatchVal !== prevWatchVal) {
+      payload.watchState = nextWatchVal;
+    }
     if (stageVal) payload.engagementStage = stageVal;
     if (stageVal === "ARCHIVED" && archiveReason) payload.archiveReason = archiveReason;
 
