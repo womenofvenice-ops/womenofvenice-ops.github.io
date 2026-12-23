@@ -809,6 +809,81 @@
       btn.innerText = orig;
     }
   }
+function renderNetworkOverlaps_(overlapsArr) {
+    const box = document.getElementById("resNetworkOverlapBox");
+    const listEl = document.getElementById("resNetworkOverlapList");
+    if (!box || !listEl) return;
+
+    const list = Array.isArray(overlapsArr) ? overlapsArr : [];
+    if (!list.length) {
+      listEl.innerHTML = "";
+      box.style.display = "none";
+      return;
+    }
+
+    const safeEscape = (typeof escapeHtml === "function")
+      ? escapeHtml
+      : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+    listEl.innerHTML = list.map(it => {
+      if (!it || !it.scoutId) return "";
+      const sidEsc = safeEscape(it.scoutId);
+      const reasonsStr = Array.isArray(it.reasons) ? it.reasons.join(" · ") : "";
+      return `
+        <button type="button" class="overlap-item" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true })">
+          <div>
+            <div><strong>${safeEscape(it.name || "Contact")}</strong> <span class="domain-chip">${safeEscape(String(it.primaryDomain || "GENERAL").replace(/_/g, " "))}</span></div>
+            ${reasonsStr ? `<div class="overlap-reasons">${safeEscape(reasonsStr)}</div>` : ""}
+          </div>
+          <span style="font-size: 0.74rem; color: var(--gold); font-weight: 700;">Open →</span>
+        </button>
+      `;
+    }).filter(Boolean).join("");
+
+    box.style.display = listEl.innerHTML ? "block" : "none";
+  }
+
+  async function draftFromNextMove() {
+    const btn = document.getElementById("btnDraftFromMove");
+    const reqScoutId = String(window.currentScoutId || "").trim();
+    if (!btn || btn.disabled || !reqScoutId || reqScoutId.indexOf("SCT_") !== 0) return;
+
+    const orig = btn.innerText;
+    btn.disabled = true;
+    btn.innerText = "⏳ Drafting...";
+
+    try {
+      const res = await postScoutApi({
+        action: "draftFromNextMove",
+        scoutId: reqScoutId
+      });
+      if (!res || !res.ok || !res.draft) throw new Error((res && res.error) || "Could not generate draft.");
+      if (window.currentScoutId !== reqScoutId) return;
+
+      const uiChan = (res.uiChannel === "email" || res.uiChannel === "instagram_dm") ? res.uiChannel : "whatsapp";
+      if (typeof activeDrafts === "object" && activeDrafts) {
+        activeDrafts[uiChan] = String(res.draft);
+      }
+      if (typeof switchChannel === "function") {
+        switchChannel(uiChan);
+      } else {
+        const draftEl = document.getElementById("draftContent");
+        if (draftEl) draftEl.value = String(res.draft);
+      }
+      const draftBox = document.getElementById("draftContent");
+      if (draftBox) draftBox.focus();
+      if (typeof showToast === "function") {
+        showToast(res.aiGenerated === false
+          ? "✉️ Template draft ready (AI busy)."
+          : (`✉️ Draft ready${res.focusUsed ? (" · " + res.focusUsed) : ""}!`));
+      }
+    } catch (err) {
+      alert("⚠️ Draft notice: " + (err && err.message ? err.message : err));
+    } finally {
+      btn.disabled = false;
+      btn.innerText = orig;
+    }
+  }
 
   // =========================================================================
   // 🎯 CANDIDATE PROFILE RENDERER (Hardened Production · Crash-Safe)
@@ -850,6 +925,12 @@
       window._currentWarmthReason = "";
       window._currentTrajectory = "";
       window._currentFollowThroughStats = null;
+    }
+if (String(data.scoutId || "") !== prevActiveSid) {
+      window._currentNetworkOverlaps = [];
+    }
+    if (Array.isArray(data.networkOverlaps)) {
+      window._currentNetworkOverlaps = data.networkOverlaps;
     }
     if (data.warmthReason !== undefined) window._currentWarmthReason = String(data.warmthReason || "");
     if (data.trajectory !== undefined) window._currentTrajectory = String(data.trajectory || "");
@@ -1188,6 +1269,9 @@ if (isAmbiguousWeb) {
   // 5. Render Cumulative Interaction Chronicle (Newest First)
   renderChronicleList_(data.chronicle || []);
   renderPhase4Insights_(data);
+if (typeof renderNetworkOverlaps_ === "function") {
+    renderNetworkOverlaps_(window._currentNetworkOverlaps || []);
+  }
 const claimsBox = document.getElementById("resClaimsBox");
   const claimsList = document.getElementById("resClaimsList");
   if (claimsBox && claimsList) {
