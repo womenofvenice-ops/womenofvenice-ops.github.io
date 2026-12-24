@@ -766,6 +766,16 @@ const genBtn = document.getElementById("genericFileBtn");
     const analysisFocus = (document.getElementById("analysisFocus")?.value || "").trim();
 
     const persistObjective = Boolean(document.getElementById("intakePersistObjective")?.checked && analysisFocus);
+    const rawEngTags = String(document.getElementById("intakeEngagementTags")?.value || "");
+    const mandateTags = Array.from(new Set(
+      rawEngTags.split(/[\n,;]+/).map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24)).filter(t => t && t !== "ALL")
+    )).slice(0, 3);
+    const restrictedChecked = Boolean(document.getElementById("intakeMandateScope")?.checked);
+    const rawEngTags = String(document.getElementById("intakeEngagementTags")?.value || "");
+    const mandateTags = Array.from(new Set(
+      rawEngTags.split(/[\n,;]+/).map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24)).filter(t => t && t !== "ALL")
+    )).slice(0, 3);
+    const restrictedChecked = Boolean(document.getElementById("intakeMandateScope")?.checked);
 
     const payload = {
       action: "intakeCandidate",
@@ -786,7 +796,12 @@ const genBtn = document.getElementById("genericFileBtn");
     if (intakeMode !== "APPEND" || castingChecked) {
       payload.isCastingLead = castingChecked;
     }
-
+      if (mandateTags.length > 0) {
+      payload.engagementTags = mandateTags;
+    }
+    if (intakeMode !== "APPEND" || restrictedChecked) {
+      payload.mandateScope = restrictedChecked ? "CLIENT_RESTRICTED" : "SHARED_NETWORK";
+    }
     const resetComposerAfterSuccess_ = () => {
       const notesEl = document.getElementById("fieldNotes");
       if (notesEl) notesEl.value = "";
@@ -799,6 +814,10 @@ const genBtn = document.getElementById("genericFileBtn");
       if (typeof updateAnalysisFocusBadge_ === "function") updateAnalysisFocusBadge_();
       const castCb = document.getElementById("intakeCastingToggle");
       if (castCb) castCb.checked = false;
+      const engIn = document.getElementById("intakeEngagementTags");
+      if (engIn) engIn.value = "";
+      const scopeCb = document.getElementById("intakeMandateScope");
+      if (scopeCb) scopeCb.checked = false;
       if (intakeMode === "APPEND") setIntakeMode("NEW");
     };
 
