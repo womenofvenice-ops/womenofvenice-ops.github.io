@@ -103,6 +103,45 @@ function safeDomId(scoutId) {
     });
     rowEl.innerHTML = html;
   }
+function renderDynamicPipelineMandatePills_() {
+    const rowEl = document.getElementById("pfMandateRow");
+    if (!rowEl) return;
+
+    const counts = {};
+    let restrictedCount = 0;
+    (Array.isArray(cachedCandidates) ? cachedCandidates : []).forEach(c => {
+      if (!c || !c.scoutId) return;
+      const meta = c.entityMeta || {};
+      if (String(meta.mandateScope || "").toUpperCase() === "CLIENT_RESTRICTED") restrictedCount++;
+      (Array.isArray(meta.engagementTags) ? meta.engagementTags : []).forEach(tg => {
+        if (tg) counts[tg] = (counts[tg] || 0) + 1;
+      });
+    });
+
+    const tags = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+    const cur = pipelineFilterState.mandate || "ALL";
+    if (cur !== "ALL" && cur !== "__RESTRICTED__" && !counts[cur]) {
+      pipelineFilterState.mandate = "ALL";
+    }
+    if (cur === "__RESTRICTED__" && restrictedCount === 0) {
+      pipelineFilterState.mandate = "ALL";
+    }
+
+    const safeEscape = (typeof escapeHtml === "function")
+      ? escapeHtml
+      : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+    let html = `<span class="pf-label">Mandate:</span>`;
+    html += `<button type="button" class="pf-pill${pipelineFilterState.mandate === "ALL" ? " active" : ""}" data-mandate="ALL" onclick="setPipelineFilter('mandate', this.dataset.mandate, this)">All</button>`;
+    if (restrictedCount > 0) {
+      html += `<button type="button" class="pf-pill${pipelineFilterState.mandate === "__RESTRICTED__" ? " active" : ""}" data-mandate="__RESTRICTED__" onclick="setPipelineFilter('mandate', this.dataset.mandate, this)">🔒 Restricted (${restrictedCount})</button>`;
+    }
+    tags.forEach(tg => {
+      const isAct = pipelineFilterState.mandate === tg;
+      html += `<button type="button" class="pf-pill${isAct ? " active" : ""}" data-mandate="${safeEscape(tg)}" onclick="setPipelineFilter('mandate', this.dataset.mandate, this)">🏷️ ${safeEscape(tg)} (${counts[tg]})</button>`;
+    });
+    rowEl.innerHTML = html;
+  }
 
   function onPipelineSearchInput(val) {
     pipelineFilterState.search = String(val || "").trim().toLowerCase();
@@ -111,7 +150,7 @@ function safeDomId(scoutId) {
 
   function setPipelineFilter(kind, value, btnEl) {
     pipelineFilterState[kind] = value;
-    const rowMap = { stage: "pfStageRow", tier: "pfTierRow", sector: "pfSectorRow" };
+    const rowMap = { stage: "pfStageRow", tier: "pfTierRow", sector: "pfSectorRow", mandate: "pfMandateRow" };
     const rowEl = document.getElementById(rowMap[kind]);
     if (rowEl) {
       rowEl.querySelectorAll(".pf-pill").forEach(p => p.classList.remove("active"));
@@ -126,6 +165,8 @@ function safeDomId(scoutId) {
     const tr = pipelineFilterState.tier;
     const sec = pipelineFilterState.sector;
 
+    const md = pipelineFilterState.mandate || "ALL";
+
     return cachedCandidates.filter(c => {
       if (!c || !c.scoutId) return false;
       const stageVal = String(c.engagementStage || c.nurtureStatus || "DISCOVERED").trim().toUpperCase();
@@ -139,6 +180,11 @@ function safeDomId(scoutId) {
 
       if (sec !== "ALL" && getCandidateSector(c) !== sec) return false;
 
+      const cMeta = c.entityMeta || {};
+      const cTags = Array.isArray(cMeta.engagementTags) ? cMeta.engagementTags : [];
+      if (md === "__RESTRICTED__" && String(cMeta.mandateScope || "SHARED_NETWORK").toUpperCase() !== "CLIENT_RESTRICTED") return false;
+      if (md !== "ALL" && md !== "__RESTRICTED__" && !cTags.includes(md)) return false;
+
       if (q) {
         let vecs = c.detectedVectors;
         if (typeof vecs === "string") {
@@ -148,8 +194,9 @@ function safeDomId(scoutId) {
           c.scoutId, c.fullName, c.primaryHandle, c.contactEmail,
           c.livingDossier || c.reconDossier, c.encounterContext,
           getCandidateDomain(c),
-        Array.isArray(vecs) ? vecs.join(" ") : ""
-      ].join(" ").toLowerCase();
+          cTags.join(" "),
+          Array.isArray(vecs) ? vecs.join(" ") : ""
+        ].join(" ").toLowerCase();
         if (!haystack.includes(q)) return false;
       }
       return true;
@@ -158,6 +205,8 @@ function safeDomId(scoutId) {
 
   function applyPipelineFilters() {
     if (typeof renderDynamicPipelineDomainPills_ === "function") renderDynamicPipelineDomainPills_();
+    if (typeof renderDynamicPipelineMandatePills_ === "function") renderDynamicPipelineMandatePills_();
+      
     const filtered = getFilteredCandidates();
     const total = Math.max(pipelineTotalCount, cachedCandidates.length);
     const countEl = document.getElementById("pipelineCount");
@@ -311,6 +360,13 @@ function safeDomId(scoutId) {
         ? `<span class="scope-chip">📍 ${escapeHtml(c.entityMeta.locationTag)}</span>`
         : "";
 
+      const restrictedBadge = (c.entityMeta && String(c.entityMeta.mandateScope || "").toUpperCase() === "CLIENT_RESTRICTED")
+        ? `<span class="mandate-chip restricted">🔒 RESTRICTED</span>`
+        : "";
+      const mandateTagBadges = (c.entityMeta && Array.isArray(c.entityMeta.engagementTags))
+        ? c.entityMeta.engagementTags.map(tg => tg ? `<span class="mandate-chip">🏷️ ${escapeHtml(tg)}</span>` : "").join("")
+        : "";
+
       html += `
         <div class="pipeline-card" data-scout-id="${safeIdAttr}">
           <div class="pipeline-header">
@@ -320,7 +376,7 @@ function safeDomId(scoutId) {
                 ${c.primaryHandle ? escapeHtml(c.primaryHandle) + ' · ' : ''}
                 ${c.contactEmail ? escapeHtml(c.contactEmail) : 'No email recorded'}
               </div>
-              ${(extraScopeChips || locChip) ? `<div class="scope-row">${extraScopeChips}${locChip}</div>` : ""}
+              ${(extraScopeChips || locChip || restrictedBadge || mandateTagBadges) ? `<div class="scope-row">${restrictedBadge}${mandateTagBadges}${extraScopeChips}${locChip}</div>` : ""}
             </div>
             <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 4px; justify-content: flex-end;">
               <span class="badge ${badgeClass}">${badgeLabel}</span>
@@ -420,7 +476,9 @@ function clearOpenWorkspaceIfMatches_(deletedScoutId) {
     window._currentWarmthReason = "";
     window._currentTrajectory = "";
     window._currentFollowThroughStats = null;
-window._currentNetworkOverlaps = [];
+    window._currentNetworkOverlaps = [];
+    window._currentMandateScope = "SHARED_NETWORK";
+    window._currentEngagementTags = [];    
     const overlapBox = document.getElementById("resNetworkOverlapBox");
     if (overlapBox) overlapBox.style.display = "none";
     const watchBar = document.getElementById("resWatchBar");
@@ -712,7 +770,64 @@ function updateActionsCountBadge_() {
   if (rEl) rEl.innerText = String(rLen);
   if (sEl) sEl.innerText = String(sLen);
 }
-  
+function renderActionsMandatePills_() {
+  const wrap = document.getElementById("actionsMandateControls");
+  const rowEl = document.getElementById("afMandateRow");
+  if (!wrap || !rowEl) return;
+
+  const counts = {};
+  let restrictedCount = 0;
+  const seenKey = {};
+  const collectItem = item => {
+    if (!item || !item.scoutId) return;
+    const isRest = String(item.mandateScope || "").toUpperCase() === "CLIENT_RESTRICTED";
+    if (isRest && !seenKey["R_" + item.scoutId]) {
+      seenKey["R_" + item.scoutId] = true;
+      restrictedCount++;
+    }
+    (Array.isArray(item.engagementTags) ? item.engagementTags : []).forEach(tg => {
+      if (tg) counts[tg] = (counts[tg] || 0) + 1;
+    });
+  };
+  (Array.isArray(cachedActionQueue.openCommitments) ? cachedActionQueue.openCommitments : []).forEach(collectItem);
+  (Array.isArray(cachedActionQueue.followUpNudges) ? cachedActionQueue.followUpNudges : []).forEach(collectItem);
+
+  const tags = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  if (tags.length === 0 && restrictedCount === 0) {
+    actionsMandateFilter = "ALL";
+    wrap.style.display = "none";
+    return;
+  }
+
+  if (actionsMandateFilter !== "ALL" && actionsMandateFilter !== "__RESTRICTED__" && !counts[actionsMandateFilter]) {
+    actionsMandateFilter = "ALL";
+  }
+  if (actionsMandateFilter === "__RESTRICTED__" && restrictedCount === 0) {
+    actionsMandateFilter = "ALL";
+  }
+
+  const safeEscape = (typeof escapeHtml === "function")
+    ? escapeHtml
+    : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+  let html = `<span class="pf-label">Mandate:</span>`;
+  html += `<button type="button" class="pf-pill${actionsMandateFilter === "ALL" ? " active" : ""}" data-mandate="ALL" onclick="setActionsMandateFilter(this.dataset.mandate)">All</button>`;
+  if (restrictedCount > 0) {
+    html += `<button type="button" class="pf-pill${actionsMandateFilter === "__RESTRICTED__" ? " active" : ""}" data-mandate="__RESTRICTED__" onclick="setActionsMandateFilter(this.dataset.mandate)">🔒 Restricted</button>`;
+  }
+  tags.forEach(tg => {
+    const isAct = actionsMandateFilter === tg;
+    html += `<button type="button" class="pf-pill${isAct ? " active" : ""}" data-mandate="${safeEscape(tg)}" onclick="setActionsMandateFilter(this.dataset.mandate)">🏷️ ${safeEscape(tg)}</button>`;
+  });
+  rowEl.innerHTML = html;
+  wrap.style.display = "block";
+}
+
+function setActionsMandateFilter(val) {
+  actionsMandateFilter = String(val || "ALL").trim() || "ALL";
+  renderActionQueue_();
+}
+
 function renderActionQueue_() {
   updateActionsCountBadge_();
 
@@ -725,8 +840,20 @@ function renderActionQueue_() {
   const revCard = document.getElementById("actionsReviewCard");
   const revEl = document.getElementById("actionsReviewList");
 
-  const commits = Array.isArray(cachedActionQueue.openCommitments) ? cachedActionQueue.openCommitments : [];
-  const nudges = Array.isArray(cachedActionQueue.followUpNudges) ? cachedActionQueue.followUpNudges : [];
+  renderActionsMandatePills_();
+  const matchesActionMandate = it => {
+    const md = actionsMandateFilter || "ALL";
+    if (md === "ALL") return true;
+    if (md === "__RESTRICTED__") return String(it?.mandateScope || "").toUpperCase() === "CLIENT_RESTRICTED";
+    const itTags = Array.isArray(it?.engagementTags) ? it.engagementTags : [];
+    return itTags.includes(md);
+  };
+  const commits = (Array.isArray(cachedActionQueue.openCommitments) ? cachedActionQueue.openCommitments : []).filter(matchesActionMandate);
+  const nudges = (Array.isArray(cachedActionQueue.followUpNudges) ? cachedActionQueue.followUpNudges : []).filter(matchesActionMandate);
+  const cCntEl = document.getElementById("actionsCommitCount");
+  const nCntEl = document.getElementById("actionsNudgeCount");
+  if (cCntEl) cCntEl.innerText = String(commits.length);
+  if (nCntEl) nCntEl.innerText = String(nudges.length);
   const reviews = Array.isArray(cachedActionQueue.queueReviewItems) ? cachedActionQueue.queueReviewItems : [];
   const stgCard = document.getElementById("actionsStagingCard");
   const stgEl = document.getElementById("actionsStagingList");
@@ -785,11 +912,13 @@ function renderActionQueue_() {
       const renderCommitRow = cm => {
         const disabledAttr = !cm.eventId ? 'disabled title="Legacy commitment missing eventId"' : "";
         const sidEsc = safeEscape(cm.scoutId || "");
+        const cmTags = (Array.isArray(cm.engagementTags) ? cm.engagementTags : []).map(tg => ` <span class="mandate-chip">🏷️ ${safeEscape(tg)}</span>`).join("");
+        const cmRest = String(cm.mandateScope || "").toUpperCase() === "CLIENT_RESTRICTED" ? ` <span class="mandate-chip restricted">🔒</span>` : "";
         return `
           <div class="action-row-item">
             <label class="commit-item" style="flex: 1; min-width: 200px; padding: 0; border-bottom: none;">
               <input type="checkbox" data-scout-id="${sidEsc}" data-event-id="${safeEscape(cm.eventId || "")}" data-commit-idx="${Number(cm.commitIdx || 0)}" ${disabledAttr} onchange="toggleActionQueueCommitment(this)">
-              <span><b>${safeEscape(cm.fullName || cm.name || "Contact")}</b> <span style="color: var(--gold);">[${safeEscape(cm.owner || "Team")}]</span>: ${safeEscape(cm.action || "")}${cm.due_hint ? ` <em style="color: var(--gold);">(${safeEscape(cm.due_hint)})</em>` : ""}</span>
+              <span><b>${safeEscape(cm.fullName || cm.name || "Contact")}</b>${cmRest}${cmTags} <span style="color: var(--gold);">[${safeEscape(cm.owner || "Team")}]</span>: ${safeEscape(cm.action || "")}${cm.due_hint ? ` <em style="color: var(--gold);">(${safeEscape(cm.due_hint)})</em>` : ""}</span>
             </label>
             <button type="button" class="btn-pill push" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true, initialTab: 'act', triggerBtn: this })">📂 Open</button>
           </div>
@@ -827,7 +956,7 @@ function renderActionQueue_() {
         return `
           <div class="action-row-item">
             <div style="flex: 1; min-width: 200px;">
-              <div><span class="nudge-pill ${safeTypeCls}">${nLabel}</span><strong>${safeEscape(nd.fullName || nd.name || "Contact")}</strong> <span class="domain-chip">${safeEscape(String(nd.primaryDomain || "GENERAL").replace(/_/g, " "))}</span>${nd.liveWarmth != null ? ` <span class="scope-chip">🔥 ${Number(nd.liveWarmth)}%</span>` : ""}${nd.preferredChannel ? ` <span class="scope-chip">📡 ${safeEscape(nd.preferredChannel)}</span>` : ""}</div>
+              <div><span class="nudge-pill ${safeTypeCls}">${nLabel}</span><strong>${safeEscape(nd.fullName || nd.name || "Contact")}</strong>${String(nd.mandateScope || "").toUpperCase() === "CLIENT_RESTRICTED" ? ` <span class="mandate-chip restricted">🔒</span>` : ""}${(Array.isArray(nd.engagementTags) ? nd.engagementTags : []).map(tg => ` <span class="mandate-chip">🏷️ ${safeEscape(tg)}</span>`).join("")} <span class="domain-chip">${safeEscape(String(nd.primaryDomain || "GENERAL").replace(/_/g, " "))}</span>${nd.liveWarmth != null ? ` <span class="scope-chip">🔥 ${Number(nd.liveWarmth)}%</span>` : ""}${nd.preferredChannel ? ` <span class="scope-chip">📡 ${safeEscape(nd.preferredChannel)}</span>` : ""}</div>
               <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px;">${safeEscape(nd.summary || "")}${nd.warmthReason ? ` · ${safeEscape(nd.warmthReason)}` : ""}</div>
             </div>
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
@@ -1074,7 +1203,11 @@ function searchStagingLinkTarget_(stagingId, rawQuery) {
       const mSid = safeEscape(m.scoutId);
       const mName = safeEscape(m.fullName || "Contact");
       const mMeta = safeEscape(m.primaryHandle || m.contactEmail || m.scoutId);
-      return `<button type="button" class="btn-pill push" data-staging-id="${stgEsc}" data-scout-id="${mSid}" onclick="linkStagedToScout_(this.dataset.stagingId, this.dataset.scoutId, this)">🔗 ${mName} (${mMeta})</button>`;
+      const mScope = String(m.mandateScope || m.entityMeta?.mandateScope || "").toUpperCase();
+      const mTags = Array.isArray(m.engagementTags) ? m.engagementTags : (Array.isArray(m.entityMeta?.engagementTags) ? m.entityMeta.engagementTags : []);
+      const lockIcon = (mScope === "CLIENT_RESTRICTED") ? "🔒 " : "";
+      const tagHint = mTags.length ? ` · ${safeEscape(mTags[0])}` : "";
+      return `<button type="button" class="btn-pill push" data-staging-id="${stgEsc}" data-scout-id="${mSid}" onclick="linkStagedToScout_(this.dataset.stagingId, this.dataset.scoutId, this)">🔗 ${lockIcon}${mName} (${mMeta}${tagHint})</button>`;
     }).join("");
   };
 
@@ -1211,7 +1344,12 @@ async function askNetworkScouts() {
   btn.innerText = "⏳ Searching...";
 
   try {
-    const res = await postScoutApi({ action: "queryAllScouts", question: question });
+    const activeMandate = (pipelineFilterState.mandate && pipelineFilterState.mandate !== "ALL" && pipelineFilterState.mandate !== "__RESTRICTED__")
+      ? pipelineFilterState.mandate
+      : "";
+    const queryPayload = { action: "queryAllScouts", question: question };
+    if (activeMandate) queryPayload.engagementTag = activeMandate;
+    const res = await postScoutApi(queryPayload);
     if (!res || !res.ok) throw new Error((res && res.error) || "Network search failed.");
 
     const matched = Array.isArray(res.matchedProfiles) ? res.matchedProfiles : [];
@@ -1220,10 +1358,12 @@ async function askNetworkScouts() {
           const pName = p.name || p.fullName || "Contact";
           const pScore = p.potentialScore ?? 50;
           const pDom = String(p.primaryDomain || "GENERAL").replace(/_/g, " ");
+          const pRest = String(p.mandateScope || "").toUpperCase() === "CLIENT_RESTRICTED" ? ` <span class="mandate-chip restricted">🔒</span>` : "";
+          const pTags = (Array.isArray(p.engagementTags) ? p.engagementTags : []).map(tg => ` <span class="mandate-chip">🏷️ ${safeEscape(tg)}</span>`).join("");
           return `
             <button type="button" class="network-match-card" data-scout-id="${safeEscape(p.scoutId)}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true })">
               <div style="flex: 1; min-width: 180px;">
-                <div><strong>${safeEscape(pName)}</strong> <span class="domain-chip">${safeEscape(pDom)}</span></div>
+                <div><strong>${safeEscape(pName)}</strong>${pRest}${pTags} <span class="domain-chip">${safeEscape(pDom)}</span></div>
                 <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px;">${safeEscape(p.reason || "")}</div>
               </div>
               <span class="badge ${pScore >= 80 ? "badge-priority" : "badge-promising"}" style="font-size: 0.72rem; padding: 3px 8px;">${p.liveWarmth != null ? `🔥 ${Number(p.liveWarmth)}% · ` : ""}${safeEscape(pScore)}% Fit · ${safeEscape(p.engagementStage || "")}</span>
@@ -1231,7 +1371,6 @@ async function askNetworkScouts() {
           `;
         }).join("")}</div>`
       : "";
-
     resultEl.innerHTML =
       (res.aiGenerated === false ? `<div class="ai-fallback-note">⚡ Deterministic bridge &amp; keyword match (AI busy)</div>` : "") +
       `<div class="network-answer">${safeEscape(res.answer || "No matching contacts found.")}</div>` +
