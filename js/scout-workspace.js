@@ -462,7 +462,18 @@
         const cachedMatch = window._entityCloudSearchCache[normName];
         if (cachedMatch && cachedMatch.scoutId !== reqScoutId) matchedCand = cachedMatch;
       }
-
+      if (matchedCand) {
+        const candScope = String(matchedCand.mandateScope || matchedCand.entityMeta?.mandateScope || "SHARED_NETWORK").toUpperCase();
+        const candTags = Array.isArray(matchedCand.engagementTags)
+          ? matchedCand.engagementTags
+          : (Array.isArray(matchedCand.entityMeta?.engagementTags) ? matchedCand.entityMeta.engagementTags : []);
+        const selfScope = String(window._currentMandateScope || "SHARED_NETWORK").toUpperCase();
+        const selfTags = Array.isArray(window._currentEngagementTags) ? window._currentEngagementTags : [];
+        const sharesMandateTag = selfTags.some(t => candTags.includes(t));
+        if ((candScope === "CLIENT_RESTRICTED" || selfScope === "CLIENT_RESTRICTED") && !sharesMandateTag) {
+          matchedCand = null;
+        }
+      }
       if (matchedCand) {
         return `<button type="button" class="entity-chip linked" data-scout-id="${safeEscape(matchedCand.scoutId)}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true })" title="${safeEscape(ctxStr || matchedCand.fullName)}">📂 ${safeEscape(nameStr)} (${safeEscape(matchedCand.scoutId)})</button>`;
       }
@@ -897,6 +908,8 @@ function renderNetworkOverlaps_(overlapsArr) {
   const prevActiveSid = window._activeChatScoutId || "";
   window._currentProfileDomain = String(data.primaryDomain || "GENERAL").trim().toUpperCase();
   window._currentProfileMeta = (data.entityMeta && typeof data.entityMeta === "object") ? data.entityMeta : {};
+  window._currentMandateScope = String(window._currentProfileMeta.mandateScope || "SHARED_NETWORK").trim().toUpperCase();
+  window._currentEngagementTags = Array.isArray(window._currentProfileMeta.engagementTags) ? window._currentProfileMeta.engagementTags.slice(0, 3) : [];
   if (options && options.initialTab) {
     window._activeWorkspaceTab = options.initialTab;
   } else if (data.scoutId && data.scoutId !== prevActiveSid) {
@@ -1036,6 +1049,14 @@ const scopeRow = document.getElementById("resScopeRow");
     }
     if (profMeta.locationTag) {
       chips.push(`<span class="scope-chip">📍 ${safeEscape(profMeta.locationTag)}</span>`);
+    }
+    if (String(profMeta.mandateScope || "").toUpperCase() === "CLIENT_RESTRICTED") {
+      chips.push(`<span class="mandate-chip restricted">🔒 CLIENT RESTRICTED</span>`);
+    }
+    if (Array.isArray(profMeta.engagementTags)) {
+      profMeta.engagementTags.forEach(tg => {
+        if (tg) chips.push(`<span class="mandate-chip">🏷️ ${safeEscape(tg)}</span>`);
+      });
     }
     scopeRow.innerHTML = chips.join("");
     scopeRow.style.display = chips.length > 0 ? "flex" : "none";
@@ -1189,6 +1210,16 @@ const scopeRow = document.getElementById("resScopeRow");
     editWatchEl.value = ["PASSIVE", "ACTIVE_WATCH", "MUTED"].includes(wsCur) ? wsCur : "PASSIVE";
   }
   if (editObjEl) editObjEl.value = String(profMeta.objective || "");
+  const editEngTagsEl = document.getElementById("editEngagementTags");
+  const editMandScopeEl = document.getElementById("editMandateScope");
+  if (editEngTagsEl) {
+    editEngTagsEl.value = Array.isArray(profMeta.engagementTags) ? profMeta.engagementTags.join(", ") : "";
+  }
+  if (editMandScopeEl) {
+    editMandScopeEl.value = String(profMeta.mandateScope || "SHARED_NETWORK").trim().toUpperCase() === "CLIENT_RESTRICTED"
+      ? "CLIENT_RESTRICTED"
+      : "SHARED_NETWORK";
+  } 
   const promoWsBtn = document.getElementById("btnPromoteWorkspace");
   if (promoWsBtn) {
     promoWsBtn.disabled = isAlreadyPromoted;
@@ -1641,6 +1672,13 @@ function toggleEditArchiveReason_() {
       introducedBy: introducedBy,
       connectedTo: connectedTo,
       objective: String(document.getElementById("editObjective")?.value || "").trim().slice(0, 200),
+      engagementTags: Array.from(new Set(
+        String(document.getElementById("editEngagementTags")?.value || "")
+          .split(/[\n,;]+/)
+          .map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24))
+          .filter(t => t && t !== "ALL")
+      )).slice(0, 3),
+      mandateScope: String(document.getElementById("editMandateScope")?.value || "SHARED_NETWORK").trim().toUpperCase() === "CLIENT_RESTRICTED" ? "CLIENT_RESTRICTED" : "SHARED_NETWORK",
       secondaryEmails: secondaryEmails,
       secondaryHandles: secondaryHandles,
       secondaryPhones: secondaryPhones
