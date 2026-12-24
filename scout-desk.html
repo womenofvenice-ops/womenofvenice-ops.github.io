@@ -124,7 +124,13 @@
     <div id="attachmentChips" class="composer-chips" style="display: none;"></div>
     <audio id="audioPreview" controls style="display:none; width: 100%; margin-bottom: 10px;"></audio>
     <button type="button" id="btnClearMedia" onclick="clearAllMediaAttachments()" style="display:none; background:none; border:none; color:var(--red); font-size:0.75rem; font-weight:700; cursor:pointer; margin:0 0 12px 0; padding:0;">✕ Clear all attachments</button>
-
+    <div class="intake-mandate-row">
+      <input type="text" id="intakeEngagementTags" placeholder="🏷️ Mandate tags (optional, e.g. MANDATE_A, MILAN)" autocomplete="off">
+      <label class="casting-toggle-pill" title="Isolate from cross-client Ask Network, Network Overlaps & heuristic auto-merges">
+        <input type="checkbox" id="intakeMandateScope">
+        <span>🔒 Client-Restricted</span>
+      </label>
+    </div>
     <div id="analysisFocusWrap" style="display: none; margin-bottom: 4px;">
       <label for="analysisFocus">🎯 Analyst Question / Steering (Optional — does not alter bio)</label>
       <input type="text" id="analysisFocus" placeholder="e.g. Check credentials, red flags, or Milan availability..." autocomplete="off" oninput="updateAnalysisFocusBadge_()">
@@ -322,6 +328,17 @@
           <label for="editObjective">Active Watch Objective (Optional, &le; 200 chars)</label>
           <input type="text" id="editObjective" maxlength="200" placeholder="e.g. Verify Milan showroom role &amp; partnership intent">
         </div>
+        <div class="contact-edit-field">
+          <label for="editEngagementTags">Mandate Tags (max 3, comma-separated)</label>
+          <input type="text" id="editEngagementTags" placeholder="e.g. MANDATE_ALPHA, MILAN">
+        </div>
+        <div class="contact-edit-field">
+          <label for="editMandateScope">Mandate Visibility</label>
+          <select id="editMandateScope">
+            <option value="SHARED_NETWORK">SHARED_NETWORK (Default)</option>
+            <option value="CLIENT_RESTRICTED">🔒 CLIENT_RESTRICTED (Mandate-Only)</option>
+          </select>
+        </div>
         <div class="contact-edit-field" style="grid-column: 1 / -1;">
           <label class="casting-toggle-pill" style="padding: 8px 12px;">
             <input type="checkbox" id="editCastingToggle" onchange="syncEditCastingToScopes_(this.checked)">
@@ -512,8 +529,11 @@
       <span class="pf-label">Domain:</span>
       <button type="button" class="pf-pill active" onclick="setPipelineFilter('sector','ALL',this)">All</button>
     </div>
+    <div class="pipeline-filter-row" id="pfMandateRow">
+      <span class="pf-label">Mandate:</span>
+      <button type="button" class="pf-pill active" data-mandate="ALL" onclick="setPipelineFilter('mandate', this.dataset.mandate, this)">All</button>
+    </div>
   </div>
-
   <div id="pipelineFeedContainer">
     <div style="text-align: center; padding: 40px 0; color: var(--text-muted);">Loading pipeline...</div>
   </div>
@@ -530,7 +550,12 @@
       <button type="button" class="btn-pill" id="btnRefreshActions" onclick="fetchActionQueue(true)">🔄 Refresh</button>
     </div>
   </div>
-
+<div class="pipeline-controls" id="actionsMandateControls" style="display: none;">
+    <div class="pipeline-filter-row" id="afMandateRow" style="margin-top: 0;">
+      <span class="pf-label">Mandate:</span>
+      <button type="button" class="pf-pill active" data-mandate="ALL" onclick="setActionsMandateFilter(this.dataset.mandate)">All</button>
+    </div>
+  </div>
   <div class="action-section-card">
     <div class="probes-title">📋 Open Commitments (<span id="actionsCommitCount">0</span>)</div>
     <div id="actionsCommitList"><div style="color: var(--text-muted); font-size: 0.84rem;">Loading open commitments...</div></div>
@@ -586,6 +611,16 @@
           <button type="button" class="btn-pill danger" id="btnResetTasteMemory" onclick="resetTasteMemoryStore()">🗑️ Reset Taste</button>
         </div>
       </div>
+    </div>
+    <div class="backup-box">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <span style="font-size: 0.8rem; font-weight: 700; color: var(--gold);">💾 Vault Sovereignty Backup (Drive)</span>
+        <button type="button" class="btn-pill push" id="btnExportVaultBackup" onclick="exportScoutVaultFromSettings()">💾 Backup Vault</button>
+      </div>
+      <div style="margin-top: 8px;">
+        <input type="text" id="backupTagFilter" placeholder="Optional mandate tag filter (blank = full export)" autocomplete="off" style="margin-bottom: 0; padding: 7px 10px; font-size: 0.8rem;">
+      </div>
+      <div id="backupExportResult" class="backup-result" style="display: none;"></div>
     </div>
     <div style="display: flex; gap: 10px; justify-content: flex-end;">
       <button class="btn-action" onclick="closeSettings()">Cancel</button>
