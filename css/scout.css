@@ -1578,5 +1578,52 @@
     margin-top: 10px;
     margin-bottom: -4px;
   }
-
+ /* Milestone 1: Mandate Isolation & Settings Vault Backup */
+  .intake-mandate-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .intake-mandate-row input[type="text"] {
+    flex: 1;
+    min-width: 180px;
+    margin-bottom: 0;
+    padding: 8px 10px;
+    font-size: 0.82rem;
+  }
+  .mandate-chip {
+    display: inline-block;
+    background: rgba(197, 160, 89, 0.14);
+    border: 1px solid rgba(197, 160, 89, 0.42);
+    color: var(--gold);
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 99px;
+    letter-spacing: 0.3px;
+  }
+  .mandate-chip.restricted {
+    background: rgba(243, 156, 18, 0.16);
+    border-color: rgba(243, 156, 18, 0.5);
+    color: var(--amber);
+  }
+  .backup-box {
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    margin: 0 0 16px 0;
+  }
+  .backup-result {
+    margin-top: 10px;
+    font-size: 0.78rem;
+    color: #cbd5e1;
+  }
+  .backup-links {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
 
