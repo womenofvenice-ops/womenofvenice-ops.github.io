@@ -20,7 +20,8 @@
   window._currentProfileDomain = "GENERAL";
   window._currentProfileMeta = {};
   window._activeWorkspaceTab = "intel";
-
+  window._currentMandateScope = "SHARED_NETWORK";
+  window._currentEngagementTags = [];
   let intakeMode = "NEW"; // 'NEW' or 'APPEND'
   let selectedAppendScoutId = "";
   let selectedAppendName = "";
@@ -49,8 +50,8 @@
   let pipelineNextOffset = 0;
   let pipelineHasMore = false;
   let isFetchingPipeline = false;
-  let pipelineFilterState = { search: "", stage: "ALL", tier: "ALL", sector: "ALL" };
-
+  let pipelineFilterState = { search: "", stage: "ALL", tier: "ALL", sector: "ALL", mandate: "ALL" };
+  let actionsMandateFilter = "ALL";
   let deleteArmTimers = {};
 
   const WOV_OFFLINE_DB = "wov_scout_offline_db";
@@ -158,6 +159,8 @@
     document.getElementById("settingsModal").style.display = "flex";
     const tmPanel = document.getElementById("tasteMemoryPanel");
     if (tmPanel) tmPanel.style.display = "none";
+    const bkRes = document.getElementById("backupExportResult");
+    if (bkRes) { bkRes.innerHTML = ""; bkRes.style.display = "none"; }
   }
 
   function closeSettings() {
@@ -197,6 +200,52 @@
     } 
     if (typeof consumePendingSharedTarget_ === "function") {
       consumePendingSharedTarget_();
+    }
+  }
+async function exportScoutVaultFromSettings() {
+    const btn = document.getElementById("btnExportVaultBackup");
+    const outEl = document.getElementById("backupExportResult");
+    const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
+    if (!webAppUrl) {
+      openSettings("Save a valid /exec URL first before exporting backup.", true);
+      return;
+    }
+    if (!btn || btn.disabled) return;
+
+    const rawTag = String(document.getElementById("backupTagFilter")?.value || "").trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24);
+    const orig = btn.innerText;
+    btn.disabled = true;
+    btn.innerText = "⏳ Exporting to Drive...";
+    if (outEl) { outEl.innerHTML = ""; outEl.style.display = "none"; }
+
+    try {
+      const payload = { action: "exportScoutVault" };
+      if (rawTag && rawTag !== "ALL") payload.engagementTag = rawTag;
+      const res = await postScoutApi(payload);
+      if (!res || !res.ok) throw new Error((res && res.error) || "Backup export failed.");
+
+      if (outEl) {
+        const links = [];
+        if (res.folderUrl && /^https?:\/\//i.test(res.folderUrl)) {
+          links.push(`<a class="btn-pill push" href="${escapeHtml(res.folderUrl)}" target="_blank" rel="noopener noreferrer">📂 Drive Folder</a>`);
+        }
+        if (res.jsonUrl && /^https?:\/\//i.test(res.jsonUrl)) {
+          links.push(`<a class="btn-pill" href="${escapeHtml(res.jsonUrl)}" target="_blank" rel="noopener noreferrer">📄 JSON</a>`);
+        }
+        if (res.csvUrl && /^https?:\/\//i.test(res.csvUrl)) {
+          links.push(`<a class="btn-pill" href="${escapeHtml(res.csvUrl)}" target="_blank" rel="noopener noreferrer">📊 CSV</a>`);
+        }
+        outEl.innerHTML =
+          `<div style="margin-bottom:6px;">✅ Exported <b>${Number(res.exportedCount || 0)}</b> contact(s), <b>${Number(res.archiveIndexCount || 0)}</b> archive index(es)${res.excludedGdprCount ? `, <b>${Number(res.excludedGdprCount)}</b> excluded` : ""}.</div>` +
+          (links.length ? `<div class="backup-links">${links.join("")}</div>` : "");
+        outEl.style.display = "block";
+      }
+      showToast("💾 Vault backup saved to Drive!");
+    } catch (err) {
+      alert("⚠️ Backup notice: " + (err && err.message ? err.message : err));
+    } finally {
+      btn.disabled = false;
+      btn.innerText = orig;
     }
   }
   function toggleTasteMemoryPanel() {
