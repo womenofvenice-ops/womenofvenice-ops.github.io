@@ -771,11 +771,6 @@ const genBtn = document.getElementById("genericFileBtn");
       rawEngTags.split(/[\n,;]+/).map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24)).filter(t => t && t !== "ALL")
     )).slice(0, 3);
     const restrictedChecked = Boolean(document.getElementById("intakeMandateScope")?.checked);
-    const rawEngTags = String(document.getElementById("intakeEngagementTags")?.value || "");
-    const mandateTags = Array.from(new Set(
-      rawEngTags.split(/[\n,;]+/).map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24)).filter(t => t && t !== "ALL")
-    )).slice(0, 3);
-    const restrictedChecked = Boolean(document.getElementById("intakeMandateScope")?.checked);
 
     const payload = {
       action: "intakeCandidate",
