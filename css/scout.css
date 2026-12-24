@@ -1626,4 +1626,102 @@
     gap: 6px;
     flex-wrap: wrap;
   }
+/* Milestone 1: Sanitized Client Brief Modal & Print-to-PDF Layout */
+  .brief-modal-card {
+    max-width: 680px;
+  }
+  .brief-toggles-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .brief-toggles-row label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 0.78rem;
+    color: var(--text-main);
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    padding: 5px 10px;
+    margin-bottom: 0;
+    cursor: pointer;
+  }
+  .brief-toggles-row input[type="checkbox"] {
+    width: auto;
+    margin: 0;
+    accent-color: var(--gold);
+  }
+  .brief-tip-banner {
+    background: rgba(243, 156, 18, 0.12);
+    border: 1px solid rgba(243, 156, 18, 0.45);
+    color: #ffd699;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 0.78rem;
+    margin-bottom: 12px;
+  }
+  #clientBriefPrintArea {
+    display: none;
+  }
+  @media print {
+    body {
+      background: #ffffff !important;
+      color: #111827 !important;
+      margin: 0;
+      padding: 0;
+    }
+    body > *:not(#clientBriefPrintArea) {
+      display: none !important;
+    }
+    #clientBriefPrintArea {
+      display: block !important;
+      padding: 20px 26px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 11pt;
+      line-height: 1.55;
+      color: #111827;
+    }
+    #clientBriefPrintArea h1 {
+      font-size: 17pt;
+      margin: 0 0 8px 0;
+      border-bottom: 2px solid #c5a059;
+      padding-bottom: 6px;
+      color: #111827;
+    }
+    #clientBriefPrintArea h2 {
+      font-size: 12.5pt;
+      margin: 16px 0 6px 0;
+      color: #1f2937;
+    }
+    #clientBriefPrintArea p {
+      margin: 0 0 7px 0;
+    }
+    #clientBriefPrintArea ul {
+      margin: 4px 0 10px 18px;
+      padding: 0;
+    }
+    #clientBriefPrintArea li {
+      margin-bottom: 4px;
+    }
+    #clientBriefPrintArea a {
+      color: #1d4ed8;
+      text-decoration: underline;
+      word-break: break-all;
+    }
+    #clientBriefPrintArea hr {
+      border: none;
+      border-top: 1px solid #d1d5db;
+      margin: 16px 0 10px 0;
+    }
+    #clientBriefPrintArea .brief-print-footer {
+      font-size: 9pt;
+      color: #4b5563;
+      font-style: italic;
+    }
+  }
 
