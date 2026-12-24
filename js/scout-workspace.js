@@ -895,6 +895,300 @@ function renderNetworkOverlaps_(overlapsArr) {
       btn.innerText = orig;
     }
   }
+function sanitizeBriefText_(rawText) {
+    const lines = String(rawText || "").replace(/\r\n/g, "\n").split("\n");
+    const kept = [];
+    for (let i = 0; i < lines.length; i++) {
+      let ln = lines[i];
+      if (/\[SUPERSEDED\]/i.test(ln)) continue;
+      ln = ln
+        .replace(/\[(FIELD_VERBATIM|WEB_CORROBORATED|INFERRED|SUPERSEDED|PRIOR_ANALYSIS)\]\s*/gi, "")
+        .replace(/\bSCT_[A-Z0-9]{4,20}\b/gi, "")
+        .replace(/\bgw_[a-z0-9_-]{4,}\b/gi, "")
+        .replace(/https?:\/\/\S*screener\.html\S*/gi, "")
+        .replace(/\bWOV_CASTING\b/gi, "")
+        .replace(/\bSCOUT_DECISION_RUBRIC\b/gi, "")
+        .replace(/\bSCOUT_INTELLIGENCE_DB\b/gi, "")
+        .replace(/\b(potentialScore|liveWarmth|warmthReason|activeScopes)\b/gi, "")
+        .replace(/\bassisting\s+Claudio\b/gi, "assisting the Principal")
+        .replace(/\bways\s+Claudio\s+brings\s+value\b/gi, "ways our advisory team brings value")
+        .replace(/\bClaudio\s+brings\b/gi, "our advisory team brings")
+        .replace(/\bClaudio(?:'s|’s)\b/gi, "the Principal's")
+        .replace(/\b(for|to|with)\s+Claudio\b/gi, "$1 the Principal")
+        .replace(/\bClaudio\b/gi, "the Principal")
+        .replace(/\(\s*\)/g, "")
+        .replace(/[ \t]{2,}/g, " ")
+        .trimEnd();
+      kept.push(ln);
+    }
+    return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+
+  function buildSanitizedClientBrief_() {
+    const reqSid = String(window.currentScoutId || "").trim();
+    const src = (window._currentBriefSourceData && window._currentBriefSourceData.scoutId === reqSid)
+      ? window._currentBriefSourceData
+      : null;
+    if (!src) return "";
+
+    const meta = (window._currentProfileMeta && typeof window._currentProfileMeta === "object") ? window._currentProfileMeta : {};
+    const titleStr = sanitizeBriefText_(document.getElementById("briefTitleInput")?.value || "") || "Intelligence Brief";
+    const framingStr = sanitizeBriefText_(document.getElementById("briefFramingInput")?.value || "") || "Principal / Advisory Team";
+    const incSources = Boolean(document.getElementById("briefIncSources")?.checked);
+    const incClaims = Boolean(document.getElementById("briefIncClaims")?.checked);
+    const incProbes = Boolean(document.getElementById("briefIncProbes")?.checked);
+    const incFollow = Boolean(document.getElementById("briefIncFollowThrough")?.checked);
+    const incFooter = Boolean(document.getElementById("briefIncFooter")?.checked);
+
+    const out = [];
+    out.push(`# ${titleStr}`);
+    out.push("");
+    out.push(`**Subject:** ${sanitizeBriefText_(src.name)}`);
+    out.push(`**Prepared For:** ${framingStr}`);
+    out.push(`**Date:** ${new Date().toISOString().slice(0, 10)}`);
+
+    const contactBits = [];
+    if (src.handle) contactBits.push(src.handle);
+    if (src.email) contactBits.push(src.email);
+    if (src.phone) contactBits.push(src.phone);
+    if (meta.locationTag) contactBits.push(sanitizeBriefText_(meta.locationTag));
+    if (src.primaryDomain && src.primaryDomain !== "GENERAL") contactBits.push(src.primaryDomain.replace(/_/g, " "));
+    if (contactBits.length) {
+      out.push(`**Profile:** ${contactBits.join(" · ")}`);
+    }
+
+    out.push("");
+    out.push("## Strategic Synthesis");
+    out.push(sanitizeBriefText_(src.dossier) || "No synthesis recorded yet.");
+
+    if (incClaims && Array.isArray(meta.claimsToVerify) && meta.claimsToVerify.length > 0) {
+      const claimLines = [];
+      meta.claimsToVerify.forEach(cl => {
+        if (!cl || !cl.claim) return;
+        const st = String(cl.status || "UNVERIFIED").toUpperCase();
+        const cTxt = sanitizeBriefText_(cl.claim);
+        const nTxt = cl.note ? sanitizeBriefText_(cl.note) : "";
+        if (cTxt) {
+          claimLines.push(`- **[${st}]** ${cTxt}${nTxt ? ` — ${nTxt}` : ""}`);
+        }
+      });
+      if (claimLines.length) {
+        out.push("");
+        out.push("## Claims & Verification Status");
+        out.push(claimLines.join("\n"));
+      }
+    }
+
+    const serpConf = String(meta.serpMatchConfidence || "").trim().toUpperCase();
+    const verifiedLinks = (incSources && serpConf === "HIGH" && Array.isArray(meta.sourceLinks))
+      ? meta.sourceLinks.filter(s => s && /^https?:\/\//i.test(String(s.url || "").trim()))
+      : [];
+    if (verifiedLinks.length > 0) {
+      out.push("");
+      out.push("## Verified Public Sources");
+      verifiedLinks.forEach(s => {
+        const sTitle = sanitizeBriefText_(String(s.title || s.url).slice(0, 100)) || "Public Source";
+        out.push(`- ${sTitle}: ${String(s.url).trim()}`);
+      });
+    }
+
+    if (incProbes && Array.isArray(src.probes) && src.probes.length > 0) {
+      const probeLines = src.probes.map(p => {
+        const txt = (typeof p === "string") ? p : (p?.suggested_human_experiment || p?.uncertainty || "");
+        const cleanP = sanitizeBriefText_(txt);
+        return cleanP ? `- ${cleanP}` : "";
+      }).filter(Boolean);
+      if (probeLines.length) {
+        out.push("");
+        out.push("## Targeted Diligence Questions");
+        out.push(probeLines.join("\n"));
+      }
+    }
+
+    const fStats = window._currentFollowThroughStats;
+    if (incFollow && fStats && fStats.totalCount > 0 && fStats.followThroughRatio != null) {
+      out.push("");
+      out.push("## Commitment Follow-Through");
+      out.push(`- Completed ${fStats.doneCount} of ${fStats.totalCount} tracked commitments (${fStats.followThroughRatio}%).`);
+    }
+
+    if (incFooter) {
+      out.push("");
+      out.push("---");
+      out.push("Prepared with AI-assisted research synthesis; reviewed and verified by Principal.");
+    }
+
+    return out.join("\n").trim();
+  }
+
+  function refreshClientBriefPreview_() {
+    const ta = document.getElementById("briefPreviewTextarea");
+    if (ta) ta.value = buildSanitizedClientBrief_();
+  }
+
+  function openClientBriefModal() {
+    const reqSid = String(window.currentScoutId || "").trim();
+    const src = (window._currentBriefSourceData && window._currentBriefSourceData.scoutId === reqSid)
+      ? window._currentBriefSourceData
+      : null;
+    if (!reqSid || !src) {
+      alert("Open a contact profile first.");
+      return;
+    }
+
+    const meta = (window._currentProfileMeta && typeof window._currentProfileMeta === "object") ? window._currentProfileMeta : {};
+    const tags = Array.isArray(window._currentEngagementTags) ? window._currentEngagementTags : [];
+    const titleEl = document.getElementById("briefTitleInput");
+    if (titleEl) {
+      titleEl.value = tags.length ? `Intelligence Brief — ${tags[0]}` : "Intelligence Brief";
+    }
+
+    const tipEl = document.getElementById("briefDeepReconTip");
+    if (tipEl) {
+      const hasMatrix = /INCENTIVES|DECISION AUTHORITY|CONTRADICTIONS|MUTUAL LEVERAGE/i.test(src.dossier || "");
+      tipEl.style.display = hasMatrix ? "none" : "block";
+    }
+
+    const serpConf = String(meta.serpMatchConfidence || "").trim().toUpperCase();
+    const hasHighSources = serpConf === "HIGH" && Array.isArray(meta.sourceLinks) && meta.sourceLinks.some(s => s && /^https?:\/\//i.test(String(s.url || "").trim()));
+    const srcCb = document.getElementById("briefIncSources");
+    const srcWrap = document.getElementById("briefIncSourcesWrap");
+    if (srcCb) {
+      srcCb.disabled = !hasHighSources;
+      srcCb.checked = hasHighSources;
+    }
+    if (srcWrap) {
+      srcWrap.title = hasHighSources
+        ? "Verified high-confidence public links"
+        : "Disabled: web sources are not HIGH-confidence verified (namesake safety)";
+      srcWrap.style.opacity = hasHighSources ? "1" : "0.55";
+    }
+
+    const fStats = window._currentFollowThroughStats;
+    const hasFollow = Boolean(fStats && fStats.totalCount > 0 && fStats.followThroughRatio != null);
+    const followWrap = document.getElementById("briefIncFollowWrap");
+    const followCb = document.getElementById("briefIncFollowThrough");
+    if (followWrap) followWrap.style.display = hasFollow ? "inline-flex" : "none";
+    if (followCb) followCb.checked = hasFollow;
+
+    refreshClientBriefPreview_();
+    const modal = document.getElementById("clientBriefModal");
+    if (modal) modal.style.display = "flex";
+  }
+
+  function closeClientBriefModal() {
+    const modal = document.getElementById("clientBriefModal");
+    if (modal) modal.style.display = "none";
+  }
+
+  async function copyClientBriefMarkdown() {
+    const mdText = String(document.getElementById("briefPreviewTextarea")?.value || "").trim();
+    if (!mdText) {
+      if (typeof showToast === "function") showToast("Brief is empty.");
+      return;
+    }
+    try {
+      if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(mdText);
+      if (typeof showToast === "function") showToast("📋 Client Brief Markdown copied!");
+    } catch (err) {
+      window.prompt("Copy Client Brief (Markdown):", mdText);
+    }
+  }
+
+  function downloadClientBriefMarkdown() {
+    const mdText = String(document.getElementById("briefPreviewTextarea")?.value || "").trim();
+    if (!mdText) return;
+    const rawSubj = String(window._currentBriefSourceData?.name || "contact").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+    const fname = `client_brief_${rawSubj || "contact"}_${new Date().toISOString().slice(0, 10)}.md`;
+    const blob = new Blob([mdText], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (typeof showToast === "function") showToast("⬇️ Downloaded .md brief!");
+  }
+
+  function renderSafeBriefInline_(rawLine, safeEscape) {
+    const urlRe = /(https?:\/\/[^\s<>"')]+)/gi;
+    const renderBoldAndText = seg => {
+      const parts = String(seg || "").split(/\*\*([^*]+)\*\*/g);
+      return parts.map((p, idx) => (idx % 2 === 1) ? `<strong>${safeEscape(p)}</strong>` : safeEscape(p)).join("");
+    };
+    let outHtml = "";
+    let lastIdx = 0;
+    let m;
+    while ((m = urlRe.exec(rawLine)) !== null) {
+      if (m.index > lastIdx) outHtml += renderBoldAndText(rawLine.slice(lastIdx, m.index));
+      const cleanUrl = String(m[1]).replace(/[.,;:!?]+$/, "");
+      const trail = String(m[1]).slice(cleanUrl.length);
+      outHtml += `<a href="${safeEscape(cleanUrl)}" target="_blank" rel="noopener noreferrer">${safeEscape(cleanUrl)}</a>${safeEscape(trail)}`;
+      lastIdx = m.index + m[0].length;
+    }
+    if (lastIdx < rawLine.length) outHtml += renderBoldAndText(rawLine.slice(lastIdx));
+    return outHtml;
+  }
+
+  function printClientBriefPdf() {
+    const mdText = String(document.getElementById("briefPreviewTextarea")?.value || "").trim();
+    const printEl = document.getElementById("clientBriefPrintArea");
+    if (!mdText || !printEl) return;
+
+    const safeEscape = (typeof escapeHtml === "function")
+      ? escapeHtml
+      : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+    const lines = mdText.replace(/\r\n/g, "\n").split("\n");
+    const htmlOut = [];
+    let inList = false;
+    let afterHr = false;
+    const closeList = () => {
+      if (inList) { htmlOut.push("</ul>"); inList = false; }
+    };
+
+    lines.forEach(rawLine => {
+      const line = rawLine.trim();
+      if (!line) {
+        closeList();
+        return;
+      }
+      if (/^---+$/.test(line)) {
+        closeList();
+        htmlOut.push("<hr>");
+        afterHr = true;
+        return;
+      }
+      if (line.indexOf("# ") === 0) {
+        closeList();
+        htmlOut.push(`<h1>${renderSafeBriefInline_(line.slice(2), safeEscape)}</h1>`);
+        return;
+      }
+      if (line.indexOf("## ") === 0) {
+        closeList();
+        htmlOut.push(`<h2>${renderSafeBriefInline_(line.slice(3), safeEscape)}</h2>`);
+        return;
+      }
+      if (/^[-•]\s+/.test(line)) {
+        if (!inList) { htmlOut.push("<ul>"); inList = true; }
+        htmlOut.push(`<li>${renderSafeBriefInline_(line.replace(/^[-•]\s+/, ""), safeEscape)}</li>`);
+        return;
+      }
+      closeList();
+      if (afterHr) {
+        htmlOut.push(`<p class="brief-print-footer">${renderSafeBriefInline_(line, safeEscape)}</p>`);
+      } else {
+        htmlOut.push(`<p>${renderSafeBriefInline_(line, safeEscape)}</p>`);
+      }
+    });
+    closeList();
+
+    printEl.innerHTML = htmlOut.join("");
+    window.print();
+  }
 
   // =========================================================================
   // 🎯 CANDIDATE PROFILE RENDERER (Hardened Production · Crash-Safe)
@@ -1220,6 +1514,17 @@ const scopeRow = document.getElementById("resScopeRow");
       ? "CLIENT_RESTRICTED"
       : "SHARED_NETWORK";
   } 
+window._currentBriefSourceData = {
+    scoutId: String(data.scoutId || "").trim(),
+    name: String(data.name || "").trim() || "Subject",
+    handle: cleanField(data.handle),
+    email: cleanField(data.email),
+    phone: cleanField(data.phone),
+    primaryDomain: String(window._currentProfileDomain || "GENERAL").trim(),
+    dossier: String(data.dossier || "").trim(),
+    probes: Array.isArray(data.probes) ? data.probes.slice() : [],
+    capturedAt: String(data.capturedAt || "").trim()
+  };
   const promoWsBtn = document.getElementById("btnPromoteWorkspace");
   if (promoWsBtn) {
     promoWsBtn.disabled = isAlreadyPromoted;
@@ -1517,7 +1822,7 @@ const claimsBox = document.getElementById("resClaimsBox");
         btn.innerText = origText;
       }
     }
-  }
+    }
 
 function appendToCurrentWorkspaceProfile() {
   if (!currentScoutId) return;
