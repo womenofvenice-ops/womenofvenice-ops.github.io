@@ -79,7 +79,7 @@
     const res = await postScoutApi({ action: "getScoutProfile", scoutId: scoutId });
     if (!res || !res.ok) {
       if (typeof showToast === "function") showToast("⚠️ Could not open " + scoutId + ": " + ((res && res.error) || "Not found"));
-      return;
+      return false;
     }
     if (typeof syncCandidateCacheFromProfileRes_ === "function") {
       syncCandidateCacheFromProfileRes_(res);
@@ -88,10 +88,13 @@
     renderCandidateProfile(res, {
       preservePipelineCache: true,
       fromPipeline: Boolean(opts.fromPipeline),
-      initialTab: opts.initialTab || undefined
+      initialTab: opts.initialTab || undefined,
+      skipScroll: Boolean(opts.skipScroll)
     });
+    return true;
   } catch (err) {
     if (typeof showToast === "function") showToast("⚠️ Deep-link notice: " + (err && err.message ? err.message : err));
+    return false;
   } finally {
     if (trigBtn) {
       trigBtn.disabled = false;
@@ -1322,6 +1325,42 @@ const idChip = document.getElementById("resScoutIdChip");
     if (data.engagementStage) metaParts.push(data.engagementStage);
     metaEl.innerText = metaParts.join(" · ") || "Direct Contact Tracked";
   }
+const cleanField = v => {
+    const s = String(v || "").trim();
+    return /^(unknown|unknown@example\.com|n\/a|none|null)$/i.test(s) ? "" : s;
+  };
+  const cleanPhoneCheck = pStr => {
+    const p = cleanField(pStr);
+    return /^[\s+\-().0]+$/.test(p) ? "" : p;
+  };
+  let portalUrl = "";
+  if (Array.isArray(data.chronicle)) {
+    for (let pi = data.chronicle.length - 1; pi >= 0; pi--) {
+      const ev = data.chronicle[pi];
+      if (!ev || typeof ev !== "object") continue;
+      const candUrls = [ev.mediaUrl].concat(Array.isArray(ev.extraMediaUrls) ? ev.extraMediaUrls : []);
+      for (let ui = 0; ui < candUrls.length; ui++) {
+        const u = String(candUrls[ui] || "").trim();
+        if (/^https?:\/\//i.test(u) && u.toLowerCase().indexOf("drive.google.com") === -1) {
+          portalUrl = u;
+          break;
+        }
+      }
+      if (portalUrl) break;
+    }
+  }
+  const isPortalOnly = Boolean(!cleanField(data.email) && !cleanPhoneCheck(data.phone) && portalUrl);
+  const adPortalBtn = document.getElementById("btnOpenAdPortal");
+  if (adPortalBtn) {
+    if (isPortalOnly && portalUrl) {
+      adPortalBtn.href = portalUrl;
+      adPortalBtn.style.display = "inline-flex";
+    } else {
+      adPortalBtn.href = "#";
+      adPortalBtn.style.display = "none";
+    }
+  }
+
 const scopeRow = document.getElementById("resScopeRow");
   if (scopeRow) {
     const scopeList = (Array.isArray(profMeta.activeScopes) && profMeta.activeScopes.length > 0)
@@ -1351,6 +1390,9 @@ const scopeRow = document.getElementById("resScopeRow");
       profMeta.engagementTags.forEach(tg => {
         if (tg) chips.push(`<span class="mandate-chip">🏷️ ${safeEscape(tg)}</span>`);
       });
+    }
+    if (isPortalOnly) {
+      chips.push(`<span class="scope-chip">🌐 Portal-Only (Reply via Listing)</span>`);
     }
     scopeRow.innerHTML = chips.join("");
     scopeRow.style.display = chips.length > 0 ? "flex" : "none";
@@ -1423,10 +1465,6 @@ const scopeRow = document.getElementById("resScopeRow");
   const editPanel = document.getElementById("contactEditPanel");
   if (editPanel) editPanel.style.display = "none";
 
-  const cleanField = v => {
-    const s = String(v || "").trim();
-    return /^(unknown|unknown@example\.com|n\/a|none|null)$/i.test(s) ? "" : s;
-  };
   const editNameEl = document.getElementById("editName");
   const editHandleEl = document.getElementById("editHandle");
   const editEmailEl = document.getElementById("editEmail");
@@ -1534,8 +1572,12 @@ window._currentBriefSourceData = {
   const driveNoticeBox = document.getElementById("resDriveNoticeBox");
 if (driveNoticeBox) {
   const dNotice = String(data.driveArchivalNotice || "").trim();
-  if (dNotice) {
-    driveNoticeBox.innerText = "⚠️ Drive Vault Archival Notice: " + dNotice;
+  const aNotice = String(data.adFetchNotice || "").trim();
+  const noticeLines = [];
+  if (dNotice) noticeLines.push("⚠️ Drive Vault Archival Notice: " + dNotice);
+  if (aNotice) noticeLines.push("⚠️ " + aNotice);
+  if (noticeLines.length > 0) {
+    driveNoticeBox.innerText = noticeLines.join("\n");
     driveNoticeBox.style.display = "block";
   } else {
     driveNoticeBox.innerText = "";
