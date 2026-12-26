@@ -1023,5 +1023,71 @@ const genBtn = document.getElementById("genericFileBtn");
       if (typeof showToast === "function") showToast("⚠️ Could not read shared item: " + (eSh && eSh.message ? eSh.message : eSh));
     }
   }
+async function consumePendingHashClip_() {
+    const rawHash = String(window.location.hash || "");
+    const params = new URLSearchParams(window.location.search);
+    const hasHashClip = rawHash.indexOf("#clip=") === 0 && rawHash.length > 6;
+    const hasQueryClip = params.get("clip") === "1";
+    if (!hasHashClip && !hasQueryClip) return;
 
+    const savedUrl = (localStorage.getItem("wov_scout_url") || "").trim();
+    if (!validateScoutWebAppUrl(savedUrl).ok) return;
+
+    let clipRaw = "";
+    if (hasHashClip) {
+      clipRaw = rawHash.slice(6);
+      try {
+        window.history.replaceState({}, "", window.location.pathname + window.location.search);
+      } catch (eH1) {}
+    } else if (hasQueryClip) {
+      try {
+        params.delete("clip");
+        const cleanQs = params.toString();
+        window.history.replaceState({}, "", window.location.pathname + (cleanQs ? ("?" + cleanQs) : ""));
+      } catch (eH2) {}
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          clipRaw = String(await navigator.clipboard.readText() || "").trim();
+        }
+      } catch (eCb) {
+        clipRaw = "";
+      }
+      if (!clipRaw) {
+        if (typeof switchView === "function") switchView("intake");
+        const nEl = document.getElementById("fieldNotes");
+        if (nEl) nEl.focus();
+        if (typeof showToast === "function") showToast("📋 Press Ctrl+V inside Field Notes to paste clipped listing.");
+        return;
+      }
+    }
+
+    let clipObj = null;
+    try {
+      const decoded = hasHashClip ? decodeURIComponent(clipRaw) : clipRaw;
+      clipObj = JSON.parse(decoded);
+    } catch (eParseClip) {
+      clipObj = null;
+    }
+    if (!clipObj || typeof clipObj !== "object") return;
+
+    const clipUrl = String(clipObj.u || "").trim();
+    const safeClipUrl = /^https?:\/\//i.test(clipUrl) ? clipUrl : "";
+    const clipTitle = String(clipObj.t || "").trim().slice(0, 200);
+    const clipBody = String(clipObj.b || "").trim().slice(0, 4500);
+    const blocks = [];
+    if (clipTitle) blocks.push(clipTitle);
+    if (safeClipUrl) blocks.push(safeClipUrl);
+    if (clipBody) blocks.push(clipBody);
+    if (blocks.length === 0) return;
+
+    if (typeof switchView === "function") switchView("intake");
+    const notesEl = document.getElementById("fieldNotes");
+    if (notesEl) {
+      const existing = String(notesEl.value || "").trim();
+      const incoming = blocks.join("\n\n").trim();
+      notesEl.value = existing ? (existing + "\n\n" + incoming) : incoming;
+      notesEl.focus();
+    }
+    if (typeof showToast === "function") showToast("📎 Clipped listing loaded into Field Intake!");
+  }
 
