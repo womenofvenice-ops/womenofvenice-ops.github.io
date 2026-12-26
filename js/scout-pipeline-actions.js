@@ -492,6 +492,11 @@ function clearOpenWorkspaceIfMatches_(deletedScoutId) {
     driveNoticeBox.innerText = "";
     driveNoticeBox.style.display = "none";
   } 
+const adPortalBtn = document.getElementById("btnOpenAdPortal");
+  if (adPortalBtn) {
+    adPortalBtn.href = "#";
+    adPortalBtn.style.display = "none";
+  }    
 }
   function resetAllWipeArmTimers_() {
     if (typeof deleteArmTimers === "object" && deleteArmTimers) {
@@ -868,8 +873,8 @@ function renderActionQueue_() {
         const stgIdEsc = safeEscape(rawStgId);
         const stgDomId = safeDomId(rawStgId);
         const appUpper = String(it.appTag || "").toUpperCase();
-        const appIcon = appUpper === "INSTAGRAM" ? "📸" : (appUpper === "TELEGRAM" ? "✈️" : (appUpper === "LINKEDIN" ? "💼" : (appUpper === "CALENDAR" ? "📅" : "💬")));
-        const appLbl = safeEscape(it.appLabel || (appUpper === "INSTAGRAM" ? "Instagram DM" : (appUpper === "TELEGRAM" ? "Telegram" : (appUpper === "LINKEDIN" ? "LinkedIn" : (appUpper === "CALENDAR" ? "Calendar" : "WhatsApp")))));
+        const appIcon = appUpper === "INSTAGRAM" ? "📸" : (appUpper === "TELEGRAM" ? "✈️" : (appUpper === "LINKEDIN" ? "💼" : (appUpper === "PHONE_CALL" ? "📞" : (appUpper === "CALENDAR" ? "📅" : "💬"))));
+        const appLbl = safeEscape(it.appLabel || (appUpper === "INSTAGRAM" ? "Instagram DM" : (appUpper === "TELEGRAM" ? "Telegram" : (appUpper === "LINKEDIN" ? "LinkedIn" : (appUpper === "PHONE_CALL" ? "Phone Call" : (appUpper === "CALENDAR" ? "Calendar" : "WhatsApp"))))));
         const reasonStr = String(it.reason || "UNMATCHED").toUpperCase();
         const reasonCls = reasonStr === "AMBIGUOUS" ? "AMBIGUOUS" : "UNMATCHED";
         const hintParts = [];
@@ -1413,7 +1418,7 @@ async function syncScoutGmailNow() {
   }
 
   // 🛡️ Self-Healing Connection Guard (Validates /exec + Syncs Desktop Pipeline)
-  window.addEventListener("DOMContentLoaded", () => {
+  window.addEventListener("DOMContentLoaded", async () => {
     const savedUrl = (localStorage.getItem("wov_scout_url") || "").trim();
     const savedKey = (localStorage.getItem("wov_scout_key") || "").trim();
     const urlInput = document.getElementById("webAppUrl");
@@ -1438,14 +1443,31 @@ async function syncScoutGmailNow() {
       openSettings(check.error);
       return;
     }
-const urlParams = new URLSearchParams(window.location.search);
+    const urlParams = new URLSearchParams(window.location.search);
     const deepScoutId = (urlParams.get("scoutId") || "").trim().toUpperCase();
     const rawDeepTab = (urlParams.get("tab") || "").trim().toLowerCase();
+    const isAppendLink = urlParams.get("append") === "1";
     const deepTab = (rawDeepTab === "intel" || rawDeepTab === "act" || rawDeepTab === "chat") ? rawDeepTab : undefined;
     if (/^SCT_[A-Z0-9]{4,20}$/.test(deepScoutId) && typeof openDeepLinkedScoutProfile_ === "function") {
-      openDeepLinkedScoutProfile_(deepScoutId, deepTab ? { initialTab: deepTab } : undefined);
+      if (isAppendLink) {
+        const okLoaded = await openDeepLinkedScoutProfile_(deepScoutId, { skipScroll: true });
+        if (okLoaded) {
+          if (typeof setIntakeMode === "function") setIntakeMode("APPEND");
+          if (typeof selectProfileForAppend === "function") {
+            const loadedName = (document.getElementById("resName")?.innerText || "").trim() || deepScoutId;
+            selectProfileForAppend(deepScoutId, loadedName);
+          }
+          document.getElementById("profileSearchInput")?.blur();
+          const micEl = document.getElementById("micBtn");
+          if (micEl) micEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      } else {
+        openDeepLinkedScoutProfile_(deepScoutId, deepTab ? { initialTab: deepTab } : undefined);
+      }
+    } else if (rawDeepTab === "actions") {
+      switchView("actions");
     }
-if (typeof refreshArmedI8Banner === "function") {
+    if (typeof refreshArmedI8Banner === "function") {
       refreshArmedI8Banner();
     }
     if ("serviceWorker" in navigator && /^https?:$/i.test(window.location.protocol)) {
@@ -1454,7 +1476,10 @@ if (typeof refreshArmedI8Banner === "function") {
     if (typeof consumePendingSharedTarget_ === "function") {
       consumePendingSharedTarget_();
     }
-    setTimeout(async () => {
+    if (typeof consumePendingHashClip_ === "function") {
+      consumePendingHashClip_();
+    }
+      setTimeout(async () => {
       const okPipe = await fetchPipeline(true);
       if (okPipe && typeof fetchActionQueue === "function") {
         fetchActionQueue(true);
