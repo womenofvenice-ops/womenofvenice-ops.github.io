@@ -868,8 +868,8 @@ function renderActionQueue_() {
         const stgIdEsc = safeEscape(rawStgId);
         const stgDomId = safeDomId(rawStgId);
         const appUpper = String(it.appTag || "").toUpperCase();
-        const appIcon = appUpper === "INSTAGRAM" ? "📸" : (appUpper === "TELEGRAM" ? "✈️" : (appUpper === "CALENDAR" ? "📅" : "💬"));
-        const appLbl = safeEscape(it.appLabel || (appUpper === "INSTAGRAM" ? "Instagram DM" : (appUpper === "TELEGRAM" ? "Telegram" : (appUpper === "CALENDAR" ? "Calendar" : "WhatsApp"))));
+        const appIcon = appUpper === "INSTAGRAM" ? "📸" : (appUpper === "TELEGRAM" ? "✈️" : (appUpper === "LINKEDIN" ? "💼" : (appUpper === "CALENDAR" ? "📅" : "💬")));
+        const appLbl = safeEscape(it.appLabel || (appUpper === "INSTAGRAM" ? "Instagram DM" : (appUpper === "TELEGRAM" ? "Telegram" : (appUpper === "LINKEDIN" ? "LinkedIn" : (appUpper === "CALENDAR" ? "Calendar" : "WhatsApp")))));
         const reasonStr = String(it.reason || "UNMATCHED").toUpperCase();
         const reasonCls = reasonStr === "AMBIGUOUS" ? "AMBIGUOUS" : "UNMATCHED";
         const hintParts = [];
