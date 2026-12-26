@@ -1705,8 +1705,13 @@ const claimsBox = document.getElementById("resClaimsBox");
     if (currentActiveChannel === "whatsapp") {
       btn.className = "btn-action whatsapp";
       btn.innerText = "📲 Open in WhatsApp";
-      btn.href = `https://api.whatsapp.com/send?text=${text}`;
-      btn.style.display = "block";
+    const rawPhone = String(currentPhone || "").trim();
+      let waDigits = rawPhone.replace(/\D/g, "");
+      if (waDigits.indexOf("00") === 0) waDigits = waDigits.slice(2);
+      const hasIntlPhone = (/^\s*(\+|00)/.test(rawPhone) && waDigits.length >= 9) || waDigits.length >= 11;
+      btn.href = hasIntlPhone
+        ? `https://api.whatsapp.com/send?phone=${encodeURIComponent(waDigits)}&text=${text}`
+        : `https://api.whatsapp.com/send?text=${text}`;      btn.style.display = "block";
     } else if (currentActiveChannel === "email") {
       btn.className = "btn-action highlight";
       btn.innerText = "✉️ Open in Mail Client";
