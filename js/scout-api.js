@@ -161,6 +161,7 @@
     if (tmPanel) tmPanel.style.display = "none";
     const bkRes = document.getElementById("backupExportResult");
     if (bkRes) { bkRes.innerHTML = ""; bkRes.style.display = "none"; }
+    if (typeof renderDesktopBookmarklet_ === "function") renderDesktopBookmarklet_();
   }
 
   function closeSettings() {
@@ -200,6 +201,9 @@
     } 
     if (typeof consumePendingSharedTarget_ === "function") {
       consumePendingSharedTarget_();
+    }
+    if (typeof consumePendingHashClip_ === "function") {
+      consumePendingHashClip_();
     }
   }
 async function exportScoutVaultFromSettings() {
@@ -246,6 +250,28 @@ async function exportScoutVaultFromSettings() {
     } finally {
       btn.disabled = false;
       btn.innerText = orig;
+    }
+  }
+function buildDesktopBookmarkletCode_() {
+    const baseLiteral = JSON.stringify(window.location.origin + window.location.pathname);
+    const code = `(function(){var t=document.title||"",u=location.href||"",s=window.getSelection?String(window.getSelection()):"";s=s.trim();var b=s||((document.body&&document.body.innerText)?document.body.innerText.trim():"");if(b.length>4000)b=b.slice(0,4000);var p=JSON.stringify({t:t.slice(0,200),u:u,b:b}),d=${baseLiteral},e=encodeURIComponent(p);if(e.length<=12000){window.open(d+"#clip="+e,"_blank");}else if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(p).then(function(){window.open(d+"?clip=1","_blank");},function(){window.open(d+"#clip="+encodeURIComponent(JSON.stringify({t:t.slice(0,200),u:u,b:b.slice(0,1500)})),"_blank");});}else{window.open(d+"#clip="+encodeURIComponent(JSON.stringify({t:t.slice(0,200),u:u,b:b.slice(0,1500)})),"_blank");}})();`;
+    return "javascript:" + code;
+  }
+
+  function renderDesktopBookmarklet_() {
+    const linkEl = document.getElementById("bookmarkletClipLink");
+    if (!linkEl) return;
+    linkEl.setAttribute("href", buildDesktopBookmarkletCode_());
+  }
+
+  async function copyDesktopBookmarklet() {
+    const code = buildDesktopBookmarkletCode_();
+    try {
+      if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(code);
+      if (typeof showToast === "function") showToast("📋 Bookmarklet code copied! Paste as a bookmark URL.");
+    } catch (err) {
+      window.prompt("Copy bookmarklet URL:", code);
     }
   }
   function toggleTasteMemoryPanel() {
