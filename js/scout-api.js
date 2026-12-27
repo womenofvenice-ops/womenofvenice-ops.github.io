@@ -289,6 +289,208 @@ function buildDesktopBookmarkletCode_() {
       window.prompt("Copy bookmarklet URL:", code);
     }
   }
+const INDUSTRY_LENS_PRESETS_ = {
+    DEAL_FLOW: {
+      id: "DEAL_FLOW",
+      label: "Deal Flow / Investor",
+      osintAnchors: '(investor OR venture OR "family office" OR fund OR LP OR portfolio)',
+      evalPromptFocus: "Evaluate capital deployment mandate, check size, decision authority, recent investments, and co-investment synergy."
+    },
+    HOSPITALITY: {
+      id: "HOSPITALITY",
+      label: "Hospitality Partner",
+      osintAnchors: '(hotel OR hospitality OR restaurant OR concierge OR resort OR "creative director")',
+      evalPromptFocus: "Evaluate venue prestige, decision authority, seasonal calendar alignment, and partnership or hosting potential."
+    },
+    EXEC_SEARCH: {
+      id: "EXEC_SEARCH",
+      label: "Executive Search",
+      osintAnchors: "(executive OR VP OR director OR C-suite OR board OR advisory)",
+      evalPromptFocus: "Evaluate leadership track record, domain seniority, career move signals, and placement or advisory fit."
+    },
+    LUXURY_BRAND: {
+      id: "LUXURY_BRAND",
+      label: "Luxury Brand",
+      osintAnchors: '(luxury OR fashion OR maison OR "brand director" OR campaign OR PR)',
+      evalPromptFocus: "Evaluate brand tier, creative direction, campaign/sponsorship decision authority, and cultural alignment."
+    },
+    INBOUND_AD_COLLAB: {
+      id: "INBOUND_AD_COLLAB",
+      label: "Inbound Ad / Collaboration",
+      osintAnchors: "(agency OR casting OR production OR commercial OR sponsorship OR campaign)",
+      evalPromptFocus: "Evaluate sender legitimacy and red flags, identify missing budget, timeline, usage rights, or deliverables, and draft a concise qualifying reply."
+    }
+  };
+
+  async function loadScopeRegistryFromCloud(forceRefresh) {
+    const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
+    if (!webAppUrl || (window._scopeRegistryLoaded && !forceRefresh)) return false;
+    try {
+      const res = await postScoutApi({ action: "getScopeRegistry" });
+      if (!res || !res.ok || !Array.isArray(res.scopes)) return false;
+      window._scopeRegistryLoaded = true;
+      window._scopeRegistryList = res.scopes;
+      const nextMap = {};
+      const customDraft = [];
+      res.scopes.forEach(sc => {
+        if (!sc || !sc.id) return;
+        nextMap[sc.id] = sc;
+        if (!sc.isBuiltIn && sc.id !== "GENERAL" && sc.id !== "WOV_CASTING") {
+          customDraft.push(Object.assign({}, sc));
+        }
+      });
+      window._scopeRegistryMap = nextMap;
+      window._customLensesDraft = customDraft;
+      if (typeof renderIntakeLensPicker_ === "function") renderIntakeLensPicker_();
+      if (typeof renderEditLensPicker_ === "function") renderEditLensPicker_();
+      renderSettingsLensesList_();
+      return true;
+    } catch (eReg) {
+      return false;
+    }
+  }
+
+  function toggleIndustryLensesPanel() {
+    const panel = document.getElementById("industryLensesPanel");
+    if (!panel) return;
+    const nextShow = (panel.style.display === "none" || !panel.style.display);
+    panel.style.display = nextShow ? "block" : "none";
+    if (nextShow) {
+      renderSettingsLensesList_();
+      loadScopeRegistryFromCloud(false);
+    }
+  }
+
+  function renderSettingsLensesList_() {
+    const listEl = document.getElementById("lensesEditorList");
+    if (!listEl) return;
+    const items = Array.isArray(window._customLensesDraft) ? window._customLensesDraft : [];
+    if (items.length === 0) {
+      listEl.innerHTML = `<div style="font-size:0.76rem;color:var(--text-muted);">No custom lenses yet. Click a preset above + <b>Stage Lens</b> + <b>Save Lenses</b>. (GENERAL &amp; WOV_CASTING are built-in.)</div>`;
+      return;
+    }
+    listEl.innerHTML = items.map(sc => {
+      const idEsc = escapeHtml(sc.id);
+      return `
+        <div class="lens-editor-item">
+          <div style="flex:1;min-width:160px;">
+            <div><strong>${escapeHtml(sc.label || sc.id)}</strong> <code>${idEsc}</code></div>
+            ${sc.osintAnchors ? `<div style="color:var(--text-muted);margin-top:2px;">OSINT: ${escapeHtml(sc.osintAnchors)}</div>` : ""}
+            ${sc.evalPromptFocus ? `<div style="color:#cbd5e1;margin-top:2px;">Focus: ${escapeHtml(sc.evalPromptFocus.slice(0, 120))}${sc.evalPromptFocus.length > 120 ? "..." : ""}</div>` : ""}
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-pill" data-scope-id="${idEsc}" onclick="editCustomLensForm(this.dataset.scopeId)">✏️</button>
+            <button type="button" class="btn-pill danger" data-scope-id="${idEsc}" onclick="removeCustomLens(this.dataset.scopeId)">✕</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function applyLensPresetToEditor(presetKey) {
+    const p = INDUSTRY_LENS_PRESETS_[presetKey];
+    if (!p) return;
+    const idEl = document.getElementById("lensIdInput");
+    const lblEl = document.getElementById("lensLabelInput");
+    const ancEl = document.getElementById("lensAnchorsInput");
+    const focEl = document.getElementById("lensFocusInput");
+    if (idEl) idEl.value = p.id;
+    if (lblEl) lblEl.value = p.label;
+    if (ancEl) ancEl.value = p.osintAnchors;
+    if (focEl) focEl.value = p.evalPromptFocus;
+  }
+
+  function editCustomLensForm(scopeId) {
+    const item = (window._customLensesDraft || []).find(s => s && s.id === scopeId);
+    if (!item) return;
+    const idEl = document.getElementById("lensIdInput");
+    const lblEl = document.getElementById("lensLabelInput");
+    const ancEl = document.getElementById("lensAnchorsInput");
+    const focEl = document.getElementById("lensFocusInput");
+    if (idEl) idEl.value = item.id || "";
+    if (lblEl) lblEl.value = item.label || "";
+    if (ancEl) ancEl.value = item.osintAnchors || "";
+    if (focEl) focEl.value = item.evalPromptFocus || "";
+  }
+
+  function addOrUpdateCustomLens() {
+    const rawId = String(document.getElementById("lensIdInput")?.value || "").trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 32);
+    if (!rawId || rawId.length < 2 || ["GENERAL", "WOV_CASTING", "AUTO_DETECT", "ALL"].includes(rawId)) {
+      alert("Enter a valid custom Lens ID (e.g. DEAL_FLOW; GENERAL/WOV_CASTING are reserved).");
+      return;
+    }
+    const label = String(document.getElementById("lensLabelInput")?.value || rawId).trim().slice(0, 60) || rawId;
+    const osintAnchors = String(document.getElementById("lensAnchorsInput")?.value || "").trim().slice(0, 200);
+    const evalPromptFocus = String(document.getElementById("lensFocusInput")?.value || "").trim().slice(0, 400);
+
+    if (!Array.isArray(window._customLensesDraft)) window._customLensesDraft = [];
+    const idx = window._customLensesDraft.findIndex(s => s && s.id === rawId);
+    const prev = (idx !== -1 && window._customLensesDraft[idx]) ? window._customLensesDraft[idx] : {};
+    const entry = {
+      id: rawId,
+      label: label,
+      osintAnchors: osintAnchors,
+      evalPromptFocus: evalPromptFocus,
+      allowGatewayLink: Boolean(prev.allowGatewayLink),
+      promotionTarget: String(prev.promotionTarget || "")
+    };
+    if (idx !== -1) {
+      window._customLensesDraft[idx] = entry;
+    } else {
+      if (window._customLensesDraft.length >= 12) {
+        alert("Maximum 12 custom industry lenses allowed.");
+        return;
+      }
+      window._customLensesDraft.push(entry);
+    }
+    ["lensIdInput", "lensLabelInput", "lensAnchorsInput", "lensFocusInput"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+    renderSettingsLensesList_();
+    showToast(`Staged ${label} — click 💾 Save Lenses to apply.`);
+  }
+
+  function removeCustomLens(scopeId) {
+    window._customLensesDraft = (window._customLensesDraft || []).filter(s => s && s.id !== scopeId);
+    renderSettingsLensesList_();
+  }
+
+  async function saveCustomLensesToCloud() {
+    const btn = document.getElementById("btnSaveLenses");
+    if (!btn || btn.disabled) return;
+    const orig = btn.innerText;
+    btn.disabled = true;
+    btn.innerText = "⏳ Saving...";
+    try {
+      const res = await postScoutApi({
+        action: "saveScopeConfig",
+        scopes: Array.isArray(window._customLensesDraft) ? window._customLensesDraft : []
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || "Failed to save lenses.");
+      if (Array.isArray(res.scopes)) {
+        window._scopeRegistryList = res.scopes;
+        const m = {};
+        const customDraft = [];
+        res.scopes.forEach(sc => {
+          if (!sc || !sc.id) return;
+          m[sc.id] = sc;
+          if (!sc.isBuiltIn && sc.id !== "GENERAL" && sc.id !== "WOV_CASTING") customDraft.push(Object.assign({}, sc));
+        });
+        window._scopeRegistryMap = m;
+        window._customLensesDraft = customDraft;
+      }
+      renderSettingsLensesList_();
+      if (typeof renderIntakeLensPicker_ === "function") renderIntakeLensPicker_();
+      if (typeof renderEditLensPicker_ === "function") renderEditLensPicker_();
+      showToast("🏭 Industry lenses saved!");
+    } catch (err) {
+      alert("⚠️ Lens save notice: " + (err && err.message ? err.message : err));
+    } finally {
+      btn.disabled = false;
+      btn.innerText = orig;
+    }
+  }
   function toggleTasteMemoryPanel() {
     const panel = document.getElementById("tasteMemoryPanel");
     if (!panel) return;
