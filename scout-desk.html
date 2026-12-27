@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest-scout.json">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23f97316'/%3E%3C/svg%3E">
   <link rel="apple-touch-icon" href="logo-192.png">
-<link rel="stylesheet" href="css/scout.css?v=7">
+<link rel="stylesheet" href="css/scout.css?v=8">
 </head>
 <body>
 
@@ -131,6 +131,7 @@
         <span>🔒 Client-Restricted</span>
       </label>
     </div>
+      <div class="lens-picker-row" id="intakeLensRow" style="display: none;"></div>
     <div id="analysisFocusWrap" style="display: none; margin-bottom: 4px;">
       <label for="analysisFocus">🎯 Analyst Question / Steering (Optional — does not alter bio)</label>
       <input type="text" id="analysisFocus" placeholder="e.g. Check credentials, red flags, or Milan availability..." autocomplete="off" oninput="updateAnalysisFocusBadge_()">
@@ -285,6 +286,7 @@
         <div class="contact-edit-field">
           <label for="editActiveScopes">Active Evaluation Scopes (Lenses, comma-separated)</label>
           <input type="text" id="editActiveScopes" placeholder="GENERAL, WOV_CASTING, INVESTOR..." oninput="syncEditScopesToCasting_(this.value)">
+          <div class="lens-picker-row" id="editLensPickerRow" style="margin-top: 6px; margin-bottom: 0;"></div>
         </div>
         <div class="contact-edit-field">
           <label for="editCadenceDays">Follow-Up Cadence</label>
@@ -636,6 +638,47 @@
         Drag <b>📎 Clip to WOV Scout</b> to your browser bookmarks bar (or copy as a bookmark URL) to capture highlighted listings/profiles with 1 click.
       </div>
     </div>
+    <div class="taste-box">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <span style="font-size: 0.8rem; font-weight: 700; color: var(--gold);">🏭 Industry Lenses (Custom Evaluation &amp; OSINT)</span>
+        <button type="button" class="btn-pill push" id="btnToggleLenses" onclick="toggleIndustryLensesPanel()">👁️ Manage Lenses</button>
+      </div>
+      <div id="industryLensesPanel" style="display: none; margin-top: 12px;">
+        <div style="font-size: 0.74rem; color: var(--text-muted); margin-bottom: 6px;">
+          Quick-fill a starter preset or define up to 12 custom lenses (stored in <code>SCOUT_SCOPE_CONFIG</code>):
+        </div>
+        <div class="lens-preset-row">
+          <button type="button" class="pf-pill" onclick="applyLensPresetToEditor('DEAL_FLOW')">💼 Deal Flow / Investor</button>
+          <button type="button" class="pf-pill" onclick="applyLensPresetToEditor('HOSPITALITY')">🏨 Hospitality</button>
+          <button type="button" class="pf-pill" onclick="applyLensPresetToEditor('EXEC_SEARCH')">🎯 Exec Search</button>
+          <button type="button" class="pf-pill" onclick="applyLensPresetToEditor('LUXURY_BRAND')">💎 Luxury Brand</button>
+          <button type="button" class="pf-pill" onclick="applyLensPresetToEditor('INBOUND_AD_COLLAB')">📣 Inbound Ad / Collab</button>
+        </div>
+        <div class="contact-edit-grid" style="margin-bottom: 8px;">
+          <div class="contact-edit-field">
+            <label for="lensIdInput">Lens ID (UPPER_SNAKE_CASE)</label>
+            <input type="text" id="lensIdInput" placeholder="e.g. DEAL_FLOW" maxlength="32">
+          </div>
+          <div class="contact-edit-field">
+            <label for="lensLabelInput">Display Label</label>
+            <input type="text" id="lensLabelInput" placeholder="e.g. Deal Flow / Investor" maxlength="60">
+          </div>
+          <div class="contact-edit-field" style="grid-column: 1 / -1;">
+            <label for="lensAnchorsInput">OSINT Search Keywords (Optional)</label>
+            <input type="text" id="lensAnchorsInput" placeholder='e.g. (investor OR venture OR "family office")' maxlength="200">
+          </div>
+          <div class="contact-edit-field" style="grid-column: 1 / -1;">
+            <label for="lensFocusInput">AI Evaluation Focus (Optional)</label>
+            <textarea id="lensFocusInput" rows="2" placeholder="What should synthesis evaluate and ask for this industry?" maxlength="400" style="margin-bottom: 0; font-size: 0.82rem;"></textarea>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+          <button type="button" class="btn-pill" onclick="addOrUpdateCustomLens()">➕ Stage Lens</button>
+          <button type="button" class="btn-pill push" id="btnSaveLenses" onclick="saveCustomLensesToCloud()">💾 Save Lenses</button>
+        </div>
+        <div id="lensesEditorList" class="lens-editor-list"></div>
+      </div>
+    </div>
     <div style="display: flex; gap: 10px; justify-content: flex-end;">
       <button class="btn-action" onclick="closeSettings()">Cancel</button>
       <button class="btn-action highlight" onclick="saveSettings()">Save Configuration</button>
@@ -726,9 +769,9 @@
 </div>
 <div id="clientBriefPrintArea" aria-hidden="true"></div>
 <div id="toast">Message copied to clipboard!</div>
-<script src="js/scout-api.js?v=4"></script>
-<script src="js/scout-intake.js?v=5"></script>
-<script src="js/scout-workspace.js?v=10"></script>
-<script src="js/scout-pipeline-actions.js?v=10"></script>
+<script src="js/scout-api.js?v=5"></script>
+<script src="js/scout-intake.js?v=6"></script>
+<script src="js/scout-workspace.js?v=11"></script>
+<script src="js/scout-pipeline-actions.js?v=11"></script>
 </body>
 </html>
