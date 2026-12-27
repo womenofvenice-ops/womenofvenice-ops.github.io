@@ -869,7 +869,41 @@ function renderNetworkOverlaps_(overlapsArr) {
 
     box.style.display = listEl.innerHTML ? "block" : "none";
   }
+async function confirmOverlapEdge(targetScoutId, btnEl) {
+    const reqScoutId = String(window.currentScoutId || "").trim();
+    const cleanTarget = String(targetScoutId || "").trim();
+    if (!reqScoutId || reqScoutId.indexOf("SCT_") !== 0 || !cleanTarget || cleanTarget.indexOf("SCT_") !== 0 || reqScoutId === cleanTarget) return;
+    if (btnEl && btnEl.disabled) return;
 
+    const orig = btnEl ? btnEl.innerText : "🔗 Link Edge";
+    if (btnEl) { btnEl.disabled = true; btnEl.innerText = "⏳ Linking..."; }
+
+    try {
+      const res = await postScoutApi({
+        action: "updateScoutProfile",
+        scoutId: reqScoutId,
+        appendConnectedTo: [{ scoutId: cleanTarget, relType: "COLLEAGUE" }]
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || "Failed to save graph edge.");
+      if (typeof cachedNetworkPulse !== "undefined") {
+        cachedNetworkPulse = null;
+        cachedPulseMandate = "";
+      }
+      if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(res);
+      if (window.currentScoutId === reqScoutId && typeof renderCandidateProfile === "function") {
+        const backBtn = document.getElementById("btnBackToPipeline");
+        renderCandidateProfile(res, {
+          preservePipelineCache: true,
+          fromPipeline: Boolean(backBtn && backBtn.style.display !== "none"),
+          skipScroll: true
+        });
+      }
+      if (typeof showToast === "function") showToast("🔗 Connection verified & saved to graph!");
+    } catch (err) {
+      alert("⚠️ Graph edge notice: " + (err && err.message ? err.message : err));
+      if (btnEl) { btnEl.disabled = false; btnEl.innerText = orig; }
+    }
+  }
   async function draftFromNextMove() {
     const btn = document.getElementById("btnDraftFromMove");
     const reqScoutId = String(window.currentScoutId || "").trim();
