@@ -847,6 +847,8 @@ const genBtn = document.getElementById("genericFileBtn");
       if (engIn) engIn.value = "";
       const scopeCb = document.getElementById("intakeMandateScope");
       if (scopeCb) scopeCb.checked = false;
+      window._intakeSelectedScopes = [];
+      if (typeof renderIntakeLensPicker_ === "function") renderIntakeLensPicker_();
       if (intakeMode === "APPEND") setIntakeMode("NEW");
     };
 
