@@ -32,6 +32,8 @@
   };
   window._intakeSelectedScopes = [];
   window._customLensesDraft = [];
+  window._activeBriefMode = "SINGLE";
+  window._currentBriefMandateLabel = "";
   let intakeMode = "NEW"; // 'NEW' or 'APPEND'
   let selectedAppendScoutId = "";
   let selectedAppendName = "";
