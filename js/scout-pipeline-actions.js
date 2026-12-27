@@ -157,6 +157,13 @@ function renderDynamicPipelineMandatePills_() {
     }
     if (btnEl) btnEl.classList.add("active");
     applyPipelineFilters();
+    if (kind === "mandate") {
+      cachedNetworkPulse = null;
+      cachedPulseMandate = "";
+      if (isPulseExpanded && typeof fetchNetworkPulse === "function") {
+        fetchNetworkPulse(true);
+      }
+    }
   }
 
   function getFilteredCandidates() {
@@ -299,6 +306,9 @@ function renderDynamicPipelineMandatePills_() {
       applyPipelineFilters();
       if (typeof refreshMentionedEntitiesLinks_ === "function") {
         refreshMentionedEntitiesLinks_();
+      }
+    if (forceRefresh && !appendMode && isPulseExpanded && typeof fetchNetworkPulse === "function") {
+        fetchNetworkPulse(true);
       }
     return true;
     } catch (err) {
@@ -593,6 +603,9 @@ const adPortalBtn = document.getElementById("btnOpenAdPortal");
           if (Array.isArray(cachedActionQueue.followUpNudges)) {
             cachedActionQueue.followUpNudges = cachedActionQueue.followUpNudges.filter(n => n && n.scoutId !== cleanId);
           }
+         if (Array.isArray(cachedActionQueue.verificationAlerts)) {
+            cachedActionQueue.verificationAlerts = cachedActionQueue.verificationAlerts.filter(a => a && a.scoutId !== cleanId);
+          }   
           if (typeof renderActionQueue_ === "function") renderActionQueue_();
         }
         if (window._actionsLoadedOnce && typeof fetchActionQueue === "function") fetchActionQueue(true);
@@ -760,16 +773,19 @@ async function executeProfileMerge() {
 function updateActionsCountBadge_() {
   const cLen = Array.isArray(cachedActionQueue.openCommitments) ? cachedActionQueue.openCommitments.length : 0;
   const nLen = Array.isArray(cachedActionQueue.followUpNudges) ? cachedActionQueue.followUpNudges.length : 0;
+  const aLen = Array.isArray(cachedActionQueue.verificationAlerts) ? cachedActionQueue.verificationAlerts.length : 0;
   const rLen = Array.isArray(cachedActionQueue.queueReviewItems) ? cachedActionQueue.queueReviewItems.length : 0;
   const sLen = Array.isArray(cachedActionQueue.notifStagingItems) ? cachedActionQueue.notifStagingItems.length : 0;
 
   const totalEl = document.getElementById("actionsCount");
   const cEl = document.getElementById("actionsCommitCount");
   const nEl = document.getElementById("actionsNudgeCount");
+  const aEl = document.getElementById("actionsAlertsCount");
   const rEl = document.getElementById("actionsReviewCount");
   const sEl = document.getElementById("actionsStagingCount");
 
-  if (totalEl) totalEl.innerText = String(cLen + nLen + rLen + sLen);
+  if (totalEl) totalEl.innerText = String(cLen + nLen + aLen + rLen + sLen);
+  if (aEl) aEl.innerText = String(aLen);
   if (cEl) cEl.innerText = String(cLen);
   if (nEl) nEl.innerText = String(nLen);
   if (rEl) rEl.innerText = String(rLen);
@@ -796,7 +812,7 @@ function renderActionsMandatePills_() {
   };
   (Array.isArray(cachedActionQueue.openCommitments) ? cachedActionQueue.openCommitments : []).forEach(collectItem);
   (Array.isArray(cachedActionQueue.followUpNudges) ? cachedActionQueue.followUpNudges : []).forEach(collectItem);
-
+  (Array.isArray(cachedActionQueue.verificationAlerts) ? cachedActionQueue.verificationAlerts : []).forEach(collectItem);
   const tags = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
   if (tags.length === 0 && restrictedCount === 0) {
     actionsMandateFilter = "ALL";
@@ -859,6 +875,9 @@ function renderActionQueue_() {
   const nCntEl = document.getElementById("actionsNudgeCount");
   if (cCntEl) cCntEl.innerText = String(commits.length);
   if (nCntEl) nCntEl.innerText = String(nudges.length);
+const alerts = (Array.isArray(cachedActionQueue.verificationAlerts) ? cachedActionQueue.verificationAlerts : []).filter(matchesActionMandate);
+  const aCntEl = document.getElementById("actionsAlertsCount");
+  if (aCntEl) aCntEl.innerText = String(alerts.length);
   const reviews = Array.isArray(cachedActionQueue.queueReviewItems) ? cachedActionQueue.queueReviewItems : [];
   const stgCard = document.getElementById("actionsStagingCard");
   const stgEl = document.getElementById("actionsStagingList");
@@ -976,6 +995,34 @@ function renderActionQueue_() {
       }).join("");
     }
   }
+const alertsCard = document.getElementById("actionsAlertsCard");
+  const alertsEl = document.getElementById("actionsAlertsList");
+  if (alertsCard && alertsEl) {
+    if (!alerts.length) {
+      alertsEl.innerHTML = "";
+      alertsCard.style.display = "none";
+    } else {
+      alertsEl.innerHTML = alerts.map(al => {
+        const sidEsc = safeEscape(al.scoutId || "");
+        const alKind = String(al.alertKind || "DRIFT").toUpperCase();
+        const stCls = (alKind === "CONTRADICTION") ? "CONTRADICTION" : "UNVERIFIED";
+        const alRest = String(al.mandateScope || "").toUpperCase() === "CLIENT_RESTRICTED" ? ` <span class="mandate-chip restricted">🔒</span>` : "";
+        const alTags = (Array.isArray(al.engagementTags) ? al.engagementTags : []).map(tg => ` <span class="mandate-chip">🏷️ ${safeEscape(tg)}</span>`).join("");
+        return `
+          <div class="action-row-item">
+            <div style="flex: 1; min-width: 200px;">
+              <div><span class="claim-status ${stCls}">${safeEscape(alKind)}</span><strong>${safeEscape(al.fullName || "Contact")}</strong>${alRest}${alTags} <span class="domain-chip">${safeEscape(String(al.primaryDomain || "GENERAL").replace(/_/g, " "))}</span></div>
+              <div style="font-size: 0.8rem; color: #e2e8f0; margin-top: 3px;">${safeEscape(al.claim || "")}${al.note ? ` <span style="color: var(--text-muted);">— ${safeEscape(al.note)}</span>` : ""}</div>
+            </div>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button type="button" class="btn-pill push" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true, initialTab: 'intel', triggerBtn: this })">📂 Inspect Intel</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+      alertsCard.style.display = "block";
+    }
+  }
   if (revCard && revEl) {
     const validReviews = reviews.filter(it => it && /^https?:\/\//i.test(String(it.url || "").trim()));
     if (!validReviews.length) {
@@ -1012,6 +1059,7 @@ async function fetchActionQueue(forceRefresh = false) {
     cachedActionQueue = {
       openCommitments: Array.isArray(res.openCommitments) ? res.openCommitments : [],
       followUpNudges: Array.isArray(res.followUpNudges) ? res.followUpNudges : [],
+      verificationAlerts: Array.isArray(res.verificationAlerts) ? res.verificationAlerts : [],
       queueReviewItems: Array.isArray(res.queueReviewItems) ? res.queueReviewItems : [],
       notifStagingItems: Array.isArray(res.notifStagingItems) ? res.notifStagingItems : []
     };
