@@ -839,18 +839,31 @@ function renderNetworkOverlaps_(overlapsArr) {
       ? escapeHtml
       : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
+    const curMeta = (window._currentProfileMeta && typeof window._currentProfileMeta === "object") ? window._currentProfileMeta : {};
+    const linkedIds = new Set(
+      (Array.isArray(curMeta.connectedTo) ? curMeta.connectedTo : []).map(e => e && e.scoutId).filter(Boolean)
+    );
+    if (curMeta.introducedBy && curMeta.introducedBy.scoutId) {
+      linkedIds.add(curMeta.introducedBy.scoutId);
+    }
+
     listEl.innerHTML = list.map(it => {
       if (!it || !it.scoutId) return "";
       const sidEsc = safeEscape(it.scoutId);
-      const reasonsStr = Array.isArray(it.reasons) ? it.reasons.join(" · ") : "";
+      const reasonsArr = Array.isArray(it.reasons) ? it.reasons : [];
+      const reasonsStr = reasonsArr.join(" · ");
+      const isDirect = linkedIds.has(it.scoutId) || reasonsArr.some(r => String(r || "").indexOf("Direct:") === 0);
       return `
-        <button type="button" class="overlap-item" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true })">
-          <div>
+        <div class="overlap-item">
+          <button type="button" class="overlap-open-btn" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true })">
             <div><strong>${safeEscape(it.name || "Contact")}</strong> <span class="domain-chip">${safeEscape(String(it.primaryDomain || "GENERAL").replace(/_/g, " "))}</span></div>
             ${reasonsStr ? `<div class="overlap-reasons">${safeEscape(reasonsStr)}</div>` : ""}
+          </button>
+          <div class="overlap-item-actions">
+            ${!isDirect ? `<button type="button" class="btn-pill push" data-scout-id="${sidEsc}" onclick="confirmOverlapEdge(this.dataset.scoutId, this)" title="Verify and save connection to graph">🔗 Link Edge</button>` : ""}
+            <button type="button" class="btn-pill" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true })">Open →</button>
           </div>
-          <span style="font-size: 0.74rem; color: var(--gold); font-weight: 700;">Open →</span>
-        </button>
+        </div>
       `;
     }).filter(Boolean).join("");
 
