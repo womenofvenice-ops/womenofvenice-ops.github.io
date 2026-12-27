@@ -1470,6 +1470,9 @@ async function syncScoutGmailNow() {
     if (typeof refreshArmedI8Banner === "function") {
       refreshArmedI8Banner();
     }
+      if (typeof loadScopeRegistryFromCloud === "function") {
+      loadScopeRegistryFromCloud();
+    }
     if ("serviceWorker" in navigator && /^https?:$/i.test(window.location.protocol)) {
       navigator.serviceWorker.register("./sw-scout.js", { scope: "./" }).catch(() => {});
     }
