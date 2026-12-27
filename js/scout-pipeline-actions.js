@@ -218,6 +218,11 @@ function renderDynamicPipelineMandatePills_() {
     if (typeof renderDynamicPipelineMandatePills_ === "function") renderDynamicPipelineMandatePills_();
       
     const filtered = getFilteredCandidates();
+    const briefBtn = document.getElementById("btnMandateBrief");
+    if (briefBtn) {
+      const mdCur = String(pipelineFilterState.mandate || "ALL").trim();
+      briefBtn.style.display = (mdCur !== "ALL" && filtered.length > 0) ? "inline-flex" : "none";
+    } 
     const total = Math.max(pipelineTotalCount, cachedCandidates.length);
     const countEl = document.getElementById("pipelineCount");
     if (countEl) countEl.innerText = total;
@@ -510,6 +515,12 @@ const adPortalBtn = document.getElementById("btnOpenAdPortal");
     adPortalBtn.href = "#";
     adPortalBtn.style.display = "none";
   }    
+const deltaBox = document.getElementById("resLatestDeltaBox");
+  if (deltaBox) deltaBox.style.display = "none";
+  const deltaMeta = document.getElementById("resLatestDeltaMeta");
+  if (deltaMeta) deltaMeta.innerText = "";
+  const deltaText = document.getElementById("resLatestDeltaText");
+  if (deltaText) deltaText.innerText = "";
 }
   function resetAllWipeArmTimers_() {
     if (typeof deleteArmTimers === "object" && deleteArmTimers) {
