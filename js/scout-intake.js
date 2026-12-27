@@ -721,7 +721,41 @@ const genBtn = document.getElementById("genericFileBtn");
       alert("Microphone access notice: " + err.message);
     }
   }
-  
+  function renderIntakeLensPicker_() {
+    const row = document.getElementById("intakeLensRow");
+    if (!row) return;
+    const customList = (Array.isArray(window._scopeRegistryList) ? window._scopeRegistryList : [])
+      .filter(sc => sc && sc.id && sc.id !== "GENERAL" && sc.id !== "WOV_CASTING" && !sc.isBuiltIn);
+    if (customList.length === 0) {
+      row.innerHTML = "";
+      row.style.display = "none";
+      return;
+    }
+    const selected = Array.isArray(window._intakeSelectedScopes) ? window._intakeSelectedScopes : [];
+    const safeEscape = (typeof escapeHtml === "function")
+      ? escapeHtml
+      : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    row.innerHTML = `<span class="pf-label">Lens:</span>` + customList.map(sc => {
+      const isAct = selected.includes(sc.id);
+      return `<button type="button" class="pf-pill${isAct ? " active" : ""}" data-scope-id="${safeEscape(sc.id)}" onclick="toggleIntakeLensPill(this.dataset.scopeId)">🏭 ${safeEscape(sc.label || sc.id)}</button>`;
+    }).join("");
+    row.style.display = "flex";
+  }
+
+  function toggleIntakeLensPill(scopeId) {
+    const cleanId = String(scopeId || "").trim().toUpperCase();
+    if (!cleanId) return;
+    if (!Array.isArray(window._intakeSelectedScopes)) window._intakeSelectedScopes = [];
+    const idx = window._intakeSelectedScopes.indexOf(cleanId);
+    if (idx === -1) {
+      if (window._intakeSelectedScopes.length >= 5) window._intakeSelectedScopes.shift();
+      window._intakeSelectedScopes.push(cleanId);
+    } else {
+      window._intakeSelectedScopes.splice(idx, 1);
+    }
+    renderIntakeLensPicker_();
+  }
+
   // Execute Real-Time Intake
   async function executeIntake() {
     const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
