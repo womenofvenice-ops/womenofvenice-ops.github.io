@@ -62,6 +62,10 @@
   let isFetchingPipeline = false;
   let pipelineFilterState = { search: "", stage: "ALL", tier: "ALL", sector: "ALL", mandate: "ALL" };
   let actionsMandateFilter = "ALL";
+let cachedNetworkPulse = null;
+  let cachedPulseMandate = "";
+  let isFetchingPulse = false;
+  let isPulseExpanded = false;
   let deleteArmTimers = {};
 
   const WOV_OFFLINE_DB = "wov_scout_offline_db";
@@ -72,7 +76,7 @@
   window._armTargetScoutId = "";
   window._armedSessionScoutId = "";
 
-  let cachedActionQueue = { openCommitments: [], followUpNudges: [], queueReviewItems: [], notifStagingItems: [] };
+  let cachedActionQueue = { openCommitments: [], followUpNudges: [], verificationAlerts: [], queueReviewItems: [], notifStagingItems: [] };
   let isFetchingActions = false;
 
 
