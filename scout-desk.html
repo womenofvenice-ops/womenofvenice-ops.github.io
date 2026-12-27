@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest-scout.json">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23f97316'/%3E%3C/svg%3E">
   <link rel="apple-touch-icon" href="logo-192.png">
-  <link rel="stylesheet" href="css/scout.css?v=9">
+<link rel="stylesheet" href="css/scout.css?v=10">
 </head>
 <body>
 
@@ -367,6 +367,13 @@
     <div id="wsPanesRoot">
       <!-- TAB 1: INTEL & VERIFY -->
       <div class="ws-pane active" id="wsPane_intel">
+      <div class="delta-callout" id="resLatestDeltaBox" style="display: none;">
+          <div class="delta-callout-header">
+            <span style="font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: var(--gold);">📈 Latest Delta</span>
+            <span id="resLatestDeltaMeta" style="font-size: 0.7rem; color: var(--text-muted);"></span>
+          </div>
+          <div id="resLatestDeltaText" style="font-size: 0.82rem; color: #e2e8f0; margin-top: 4px; line-height: 1.45;"></div>
+        </div>
         <div class="headshot-gallery" id="resGallery" style="display: none;"></div>
         <div class="vector-pills" id="resVectors" style="display: none;"></div>
 
@@ -419,7 +426,8 @@
           <span>Contextual Outreach</span>
        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <button type="button" class="btn-pill push" id="btnDraftFromMove" onclick="draftFromNextMove()" title="Generate fresh elicitation draft from Recommended Next Move + Objective + Gaps">✉️ Draft From Next Move</button>
-            <span style="font-weight: normal; color: var(--gold); font-size: 0.75rem;">Human-Approved</span>
+           <button type="button" class="btn-pill" id="btnDraftThisTab" onclick="draftFromNextMove(true)" title="Draft specifically for the currently selected channel tab">✍️ Draft This Tab</button>
+         <span style="font-weight: normal; color: var(--gold); font-size: 0.75rem;">Human-Approved</span>
           </div>
         </div>
 
@@ -523,7 +531,10 @@
   </div>
   <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
     <span id="pipelineScopeLabel" style="font-size: 0.82rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">Latest Scouted Candidates</span>
-    <button class="btn-pill" onclick="fetchPipeline(true)">🔄 Refresh</button>
+<div style="display: flex; gap: 6px; flex-wrap: wrap;">
+      <button type="button" class="btn-pill push" id="btnMandateBrief" onclick="openMandateBriefModal()" style="display: none;" title="Export sanitized Markdown / Print PDF comparison table for the active Mandate">📊 Mandate Brief</button>
+      <button class="btn-pill" onclick="fetchPipeline(true)">🔄 Refresh</button>
+    </div>    
   </div>
 
   <div class="pipeline-controls">
@@ -788,9 +799,9 @@
 </div>
 <div id="clientBriefPrintArea" aria-hidden="true"></div>
 <div id="toast">Message copied to clipboard!</div>
-<script src="js/scout-api.js?v=6"></script>
+<script src="js/scout-api.js?v=7"></script>
 <script src="js/scout-intake.js?v=6"></script>
-<script src="js/scout-workspace.js?v=12"></script>
-<script src="js/scout-pipeline-actions.js?v=12"></script>
+<script src="js/scout-workspace.js?v=13"></script>
+<script src="js/scout-pipeline-actions.js?v=13"></script>
 </body>
 </html>
