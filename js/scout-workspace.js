@@ -1042,10 +1042,23 @@ function sanitizeBriefText_(rawText) {
     const meta = (window._currentProfileMeta && typeof window._currentProfileMeta === "object") ? window._currentProfileMeta : {};
     const tags = Array.isArray(window._currentEngagementTags) ? window._currentEngagementTags : [];
     const titleEl = document.getElementById("briefTitleInput");
-    if (titleEl) {
-      titleEl.value = tags.length ? `Intelligence Brief — ${tags[0]}` : "Intelligence Brief";
+    const activeScopes = Array.isArray(meta.activeScopes) ? meta.activeScopes : [];
+    const regMap = (window._scopeRegistryMap && typeof window._scopeRegistryMap === "object") ? window._scopeRegistryMap : {};
+    let lensLabel = "";
+    for (let si = 0; si < activeScopes.length; si++) {
+      const scId = String(activeScopes[si] || "").trim().toUpperCase();
+      if (!scId || scId === "GENERAL") continue;
+      if (scId === "WOV_CASTING") {
+        lensLabel = "Talent Evaluation";
+        continue;
+      }
+      lensLabel = (regMap[scId] && regMap[scId].label) ? String(regMap[scId].label).trim() : scId.replace(/_/g, " ");
+      break;
     }
-
+    if (titleEl) {
+      const baseTitle = lensLabel ? `${lensLabel} Brief` : "Intelligence Brief";
+      titleEl.value = tags.length ? `${baseTitle} — ${tags[0]}` : baseTitle;
+    }
     const tipEl = document.getElementById("briefDeepReconTip");
     if (tipEl) {
       const hasMatrix = /INCENTIVES|DECISION AUTHORITY|CONTRADICTIONS|MUTUAL LEVERAGE/i.test(src.dossier || "");
@@ -1512,6 +1525,7 @@ const scopeRow = document.getElementById("resScopeRow");
       : [isCastingLead ? "WOV_CASTING" : "GENERAL"];
     editScopesEl.value = scArr.join(", ");
   }
+  if (typeof renderEditLensPicker_ === "function") renderEditLensPicker_();
   if (editCadenceEl) {
     const cadNum = Number(profMeta.cadenceDays);
     editCadenceEl.value = [7, 14, 30, 90].includes(cadNum) ? String(cadNum) : "14";
@@ -1909,9 +1923,50 @@ function toggleEditArchiveReason_() {
 
   function syncEditScopesToCasting_(rawVal) {
     const cb = document.getElementById("editCastingToggle");
-    if (!cb) return;
-    const tokens = String(rawVal || "").split(/[\n,;]+/).map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "")).filter(Boolean);
-    cb.checked = tokens.includes("WOV_CASTING");
+    if (cb) {
+      const tokens = String(rawVal || "").split(/[\n,;]+/).map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "")).filter(Boolean);
+      cb.checked = tokens.includes("WOV_CASTING");
+    }
+    renderEditLensPicker_();
+  }
+
+  function renderEditLensPicker_() {
+    const row = document.getElementById("editLensPickerRow");
+    const el = document.getElementById("editActiveScopes");
+    if (!row || !el) return;
+    const customList = (Array.isArray(window._scopeRegistryList) ? window._scopeRegistryList : [])
+      .filter(sc => sc && sc.id && sc.id !== "GENERAL" && sc.id !== "WOV_CASTING" && !sc.isBuiltIn);
+    if (customList.length === 0) {
+      row.innerHTML = "";
+      row.style.display = "none";
+      return;
+    }
+    const tokens = String(el.value || "").split(/[\n,;]+/).map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "")).filter(Boolean);
+    const safeEscape = (typeof escapeHtml === "function")
+      ? escapeHtml
+      : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    row.innerHTML = customList.map(sc => {
+      const isAct = tokens.includes(sc.id);
+      return `<button type="button" class="pf-pill${isAct ? " active" : ""}" data-scope-id="${safeEscape(sc.id)}" onclick="toggleEditLensPill(this.dataset.scopeId)">🏭 ${safeEscape(sc.label || sc.id)}</button>`;
+    }).join("");
+    row.style.display = "flex";
+  }
+
+  function toggleEditLensPill(scopeId) {
+    const el = document.getElementById("editActiveScopes");
+    if (!el) return;
+    const cleanId = String(scopeId || "").trim().toUpperCase();
+    if (!cleanId) return;
+    let tokens = String(el.value || "").split(/[\n,;]+/).map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "")).filter(s => s && s !== "AUTO_DETECT");
+    if (tokens.includes(cleanId)) {
+      tokens = tokens.filter(t => t !== cleanId);
+    } else {
+      tokens = tokens.filter(t => t !== "GENERAL");
+      tokens.push(cleanId);
+    }
+    if (!tokens.length) tokens = ["GENERAL"];
+    el.value = Array.from(new Set(tokens)).slice(0, 6).join(", ");
+    syncEditScopesToCasting_(el.value);
   }
   async function saveContactOverride() {
     const btn = document.getElementById("btnSaveContact");
