@@ -202,6 +202,9 @@ function renderDynamicPipelineMandatePills_() {
           c.livingDossier || c.reconDossier, c.encounterContext,
           getCandidateDomain(c),
           cTags.join(" "),
+        getCandidateDomain(c).replace(/_/g, " "),
+          cMeta.locationTag || "",
+          Array.isArray(cMeta.secondaryEmails) ? cMeta.secondaryEmails.join(" ") : "",
           Array.isArray(vecs) ? vecs.join(" ") : ""
         ].join(" ").toLowerCase();
         if (!haystack.includes(q)) return false;
