@@ -22,6 +22,16 @@
   window._activeWorkspaceTab = "intel";
   window._currentMandateScope = "SHARED_NETWORK";
   window._currentEngagementTags = [];
+  window._scopeRegistryList = [
+    { id: "GENERAL", label: "General Relationship", osintAnchors: "", evalPromptFocus: "", allowGatewayLink: false, promotionTarget: "", isBuiltIn: true },
+    { id: "WOV_CASTING", label: "WOV Casting / Studio Lead", osintAnchors: "", evalPromptFocus: "", allowGatewayLink: true, promotionTarget: "PROSPECTS_CRM", isBuiltIn: true }
+  ];
+  window._scopeRegistryMap = {
+    GENERAL: window._scopeRegistryList[0],
+    WOV_CASTING: window._scopeRegistryList[1]
+  };
+  window._intakeSelectedScopes = [];
+  window._customLensesDraft = [];
   let intakeMode = "NEW"; // 'NEW' or 'APPEND'
   let selectedAppendScoutId = "";
   let selectedAppendName = "";
@@ -162,6 +172,8 @@
     const bkRes = document.getElementById("backupExportResult");
     if (bkRes) { bkRes.innerHTML = ""; bkRes.style.display = "none"; }
     if (typeof renderDesktopBookmarklet_ === "function") renderDesktopBookmarklet_();
+    const lp = document.getElementById("industryLensesPanel");
+    if (lp) lp.style.display = "none";
   }
 
   function closeSettings() {
@@ -204,6 +216,9 @@
     }
     if (typeof consumePendingHashClip_ === "function") {
       consumePendingHashClip_();
+    }
+    if (typeof loadScopeRegistryFromCloud === "function") {
+      loadScopeRegistryFromCloud(true);
     }
   }
 async function exportScoutVaultFromSettings() {
