@@ -1079,9 +1079,93 @@ function sanitizeBriefText_(rawText) {
     return out.join("\n").trim();
   }
 
+  function getEligibleMandateShortlist_() {
+    if (typeof getFilteredCandidates !== "function") return [];
+    const gdprRe = /(OPT(ED)?_?OUT|TAKEDOWN|REVOKED|ERASED|DELETED)/i;
+    return getFilteredCandidates().filter(c => {
+      if (!c || !c.scoutId) return false;
+      const st = String(c.engagementStage || c.nurtureStatus || "").trim().toUpperCase();
+      if (st === "ARCHIVED") return false;
+      const blob = st + " " + String(c.encounterContext || "") + " " + JSON.stringify(c.entityMeta || {});
+      return !gdprRe.test(blob);
+    }).slice(0, 15);
+  }
+
+  function buildMandateShortlistBrief_() {
+    const list = getEligibleMandateShortlist_();
+    if (!list.length) return "";
+
+    const cleanCell = v => sanitizeBriefText_(String(v || "")).replace(/\s+/g, " ").replace(/\|/g, "/").trim();
+    const titleStr = cleanCell(document.getElementById("briefTitleInput")?.value || "") || "Mandate Shortlist Brief";
+    const framingStr = cleanCell(document.getElementById("briefFramingInput")?.value || "") || "Principal / Advisory Team";
+    const incClaims = Boolean(document.getElementById("briefIncClaims")?.checked);
+    const incProbes = Boolean(document.getElementById("briefIncProbes")?.checked);
+    const incFooter = Boolean(document.getElementById("briefIncFooter")?.checked);
+
+    const out = [];
+    out.push(`# ${titleStr}`);
+    out.push("");
+    out.push(`**Mandate Scope:** ${cleanCell(window._currentBriefMandateLabel || "Active Mandate")}`);
+    out.push(`**Prepared For:** ${framingStr}`);
+    out.push(`**Date:** ${new Date().toISOString().slice(0, 10)} · **Candidates Reviewed:** ${list.length}`);
+    out.push("");
+
+    const headers = ["Subject", "Domain & Location"];
+    if (incClaims) headers.push("Verification Status");
+    headers.push("Key Leverage & Context");
+    if (incProbes) headers.push("Next Diligence Probe");
+
+    out.push("| " + headers.join(" | ") + " |");
+    out.push("| " + headers.map(() => "---").join(" | ") + " |");
+
+    list.forEach(c => {
+      const meta = (c.entityMeta && typeof c.entityMeta === "object") ? c.entityMeta : {};
+      const subj = cleanCell(c.fullName || "Subject") || "Subject";
+      const dom = (typeof getCandidateDomain === "function") ? getCandidateDomain(c) : (c.primaryDomain || "GENERAL");
+      const domLoc = [dom !== "GENERAL" ? dom.replace(/_/g, " ") : "", meta.locationTag || ""].filter(Boolean).map(cleanCell).join(" · ") || "General";
+
+      const rowCells = [subj, domLoc];
+
+      if (incClaims) {
+        const claims = Array.isArray(meta.claimsToVerify) ? meta.claimsToVerify : [];
+        const contradictions = claims.filter(cl => cl && String(cl.status || "").toUpperCase() === "CONTRADICTION").length;
+        const corroborated = claims.filter(cl => cl && String(cl.status || "").toUpperCase() === "CORROBORATED").length;
+        const serpHigh = String(meta.serpMatchConfidence || "").toUpperCase() === "HIGH";
+        let verifStr = serpHigh ? "Web verified (HIGH)" : "Field-only / Unverified";
+        if (contradictions > 0) verifStr = `${contradictions} contradiction(s) flagged`;
+        else if (corroborated > 0) verifStr = `${corroborated} claim(s) corroborated`;
+        rowCells.push(cleanCell(verifStr));
+      }
+
+      const rawSummary = String(c.livingDossier || c.reconDossier || c.encounterContext || "").trim();
+      const firstLine = sanitizeBriefText_(rawSummary).split("\n").map(l => l.replace(/^[-*•#]+\s*/, "").trim()).find(Boolean) || "Pending deeper context";
+      rowCells.push(cleanCell(firstLine).slice(0, 140));
+
+      if (incProbes) {
+        const probesArr = Array.isArray(c.activeProbes) ? c.activeProbes : [];
+        const p0 = probesArr[0];
+        const pTxt = (typeof p0 === "string") ? p0 : ((p0 && (p0.suggested_human_experiment || p0.uncertainty)) || "");
+        rowCells.push(cleanCell(pTxt).slice(0, 110) || "Confirm core availability & priorities");
+      }
+
+      out.push("| " + rowCells.join(" | ") + " |");
+    });
+
+    if (incFooter) {
+      out.push("");
+      out.push("---");
+      out.push("Prepared with AI-assisted research synthesis; reviewed and verified by Principal.");
+    }
+
+    return out.join("\n").trim();
+  }
+
   function refreshClientBriefPreview_() {
     const ta = document.getElementById("briefPreviewTextarea");
-    if (ta) ta.value = buildSanitizedClientBrief_();
+    if (!ta) return;
+    ta.value = (window._activeBriefMode === "MANDATE_SHORTLIST")
+      ? buildMandateShortlistBrief_()
+      : buildSanitizedClientBrief_();
   }
 
   function openClientBriefModal() {
@@ -1093,6 +1177,9 @@ function sanitizeBriefText_(rawText) {
       alert("Open a contact profile first.");
       return;
     }
+
+    window._activeBriefMode = "SINGLE";
+    window._currentBriefMandateLabel = "";
 
     const meta = (window._currentProfileMeta && typeof window._currentProfileMeta === "object") ? window._currentProfileMeta : {};
     const tags = Array.isArray(window._currentEngagementTags) ? window._currentEngagementTags : [];
@@ -1129,6 +1216,7 @@ function sanitizeBriefText_(rawText) {
       srcCb.checked = hasHighSources;
     }
     if (srcWrap) {
+      srcWrap.style.display = "inline-flex";
       srcWrap.title = hasHighSources
         ? "Verified high-confidence public links"
         : "Disabled: web sources are not HIGH-confidence verified (namesake safety)";
@@ -1147,7 +1235,40 @@ function sanitizeBriefText_(rawText) {
     if (modal) modal.style.display = "flex";
   }
 
+  function openMandateBriefModal() {
+    const list = getEligibleMandateShortlist_();
+    if (!list.length) {
+      alert("No active non-archived contacts in the current Mandate view.");
+      return;
+    }
+
+    const rawMandate = String((typeof pipelineFilterState !== "undefined" && pipelineFilterState.mandate) || "ALL").trim();
+    const mandateLbl = (rawMandate === "__RESTRICTED__") ? "Client-Restricted" : rawMandate;
+
+    window._activeBriefMode = "MANDATE_SHORTLIST";
+    window._currentBriefMandateLabel = mandateLbl;
+
+    const titleEl = document.getElementById("briefTitleInput");
+    if (titleEl) {
+      titleEl.value = (mandateLbl && mandateLbl !== "ALL") ? `Mandate Shortlist — ${mandateLbl}` : "Mandate Shortlist Brief";
+    }
+
+    const tipEl = document.getElementById("briefDeepReconTip");
+    if (tipEl) tipEl.style.display = "none";
+    const srcWrap = document.getElementById("briefIncSourcesWrap");
+    if (srcWrap) srcWrap.style.display = "none";
+    const followWrap = document.getElementById("briefIncFollowWrap");
+    if (followWrap) followWrap.style.display = "none";
+
+    refreshClientBriefPreview_();
+    const modal = document.getElementById("clientBriefModal");
+    if (modal) modal.style.display = "flex";
+  }
+
   function closeClientBriefModal() {
+    window._activeBriefMode = "SINGLE";
+    const srcWrap = document.getElementById("briefIncSourcesWrap");
+    if (srcWrap) srcWrap.style.display = "inline-flex";
     const modal = document.getElementById("clientBriefModal");
     if (modal) modal.style.display = "none";
   }
@@ -1170,8 +1291,11 @@ function sanitizeBriefText_(rawText) {
   function downloadClientBriefMarkdown() {
     const mdText = String(document.getElementById("briefPreviewTextarea")?.value || "").trim();
     if (!mdText) return;
-    const rawSubj = String(window._currentBriefSourceData?.name || "contact").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-    const fname = `client_brief_${rawSubj || "contact"}_${new Date().toISOString().slice(0, 10)}.md`;
+    const isShortlist = (window._activeBriefMode === "MANDATE_SHORTLIST");
+    const baseRaw = isShortlist ? (window._currentBriefMandateLabel || "mandate") : (window._currentBriefSourceData?.name || "contact");
+    const safeSlug = String(baseRaw).trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+    const prefix = isShortlist ? "mandate_shortlist" : "client_brief";
+    const fname = `${prefix}_${safeSlug || "export"}_${new Date().toISOString().slice(0, 10)}.md`;
     const blob = new Blob([mdText], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
