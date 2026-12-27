@@ -1467,7 +1467,149 @@ async function syncScoutGmailNow() {
       btn.innerText = orig;
     }
   }
+function applyPulseSearchFilter(term) {
+  const cleanTerm = String(term || "").trim();
+  const inp = document.getElementById("pipelineSearchInput");
+  if (inp) inp.value = cleanTerm;
+  pipelineFilterState.search = cleanTerm.toLowerCase();
+  applyPipelineFilters();
+  const feedEl = document.getElementById("pipelineFeedContainer");
+  if (feedEl) feedEl.scrollIntoView({ behavior: "smooth", block: "start" });
+}
 
+function applyPulseDomainFilter(domainVal) {
+  const cleanDom = String(domainVal || "ALL").trim().toUpperCase();
+  const secRow = document.getElementById("pfSectorRow");
+  const targetBtn = secRow
+    ? Array.from(secRow.querySelectorAll(".pf-pill")).find(b => b.dataset && b.dataset.domain === cleanDom)
+    : null;
+  if (!targetBtn && cleanDom !== "ALL") {
+    applyPulseSearchFilter(cleanDom.replace(/_/g, " "));
+    return;
+  }
+  setPipelineFilter("sector", cleanDom, targetBtn || null);
+  const feedEl = document.getElementById("pipelineFeedContainer");
+  if (feedEl) feedEl.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderNetworkPulse_(pulseRes) {
+  const statsEl = document.getElementById("pulseStatsLine");
+  const bodyEl = document.getElementById("networkPulseBody");
+  const contentEl = document.getElementById("networkPulseContent");
+  const toggleBtn = document.getElementById("btnTogglePulse");
+  const refBtn = document.getElementById("btnRefreshPulse");
+
+  if (toggleBtn) toggleBtn.innerText = isPulseExpanded ? "⊟ Hide" : "👁️ Show";
+  if (refBtn) refBtn.style.display = isPulseExpanded ? "inline-flex" : "none";
+  if (bodyEl) bodyEl.style.display = isPulseExpanded ? "block" : "none";
+
+  if (!pulseRes || !pulseRes.ok) return;
+  const st = pulseRes.stats || {};
+  if (statsEl) {
+    statsEl.innerText = `${Number(st.totalContacts || 0)} contacts · ${Number(st.activeWatchCount || 0)} watch · ${Number(st.verifiedEdges || 0)} edges · 🔥 ${Number(st.avgWarmth || 0)}% avg`;
+  }
+  if (!contentEl) return;
+
+  const safeEscape = (typeof escapeHtml === "function")
+    ? escapeHtml
+    : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+  const orgs = Array.isArray(pulseRes.orgRollups) ? pulseRes.orgRollups : [];
+  const doms = Array.isArray(pulseRes.domainClusters) ? pulseRes.domainClusters : [];
+  const locs = Array.isArray(pulseRes.locationClusters) ? pulseRes.locationClusters : [];
+  const rising = Array.isArray(pulseRes.risingVips) ? pulseRes.risingVips : [];
+  const cooling = Array.isArray(pulseRes.coolingVips) ? pulseRes.coolingVips : [];
+
+  const orgHtml = orgs.length
+    ? orgs.map(o => `<button type="button" class="pf-pill" data-q="${safeEscape("@" + o.domain)}" onclick="applyPulseSearchFilter(this.dataset.q)" title="${safeEscape((o.sampleNames || []).join(", "))}">🏢 @${safeEscape(o.domain)} (${Number(o.count || 0)})</button>`).join("")
+    : `<span style="font-size:0.75rem;color:var(--text-muted);">No multi-contact corporate domains yet.</span>`;
+
+  const domHtml = doms.length
+    ? doms.map(d => `<button type="button" class="pf-pill" data-dom="${safeEscape(d.domain)}" onclick="applyPulseDomainFilter(this.dataset.dom)">${safeEscape(String(d.domain).replace(/_/g, " "))} (${Number(d.count || 0)})</button>`).join("")
+    : `<span style="font-size:0.75rem;color:var(--text-muted);">No specialized domains yet.</span>`;
+
+  const locHtml = locs.length
+    ? locs.map(l => `<button type="button" class="pf-pill" data-loc="${safeEscape(l.location)}" onclick="applyPulseSearchFilter(this.dataset.loc)">📍 ${safeEscape(l.location)} (${Number(l.count || 0)})</button>`).join("")
+    : `<span style="font-size:0.75rem;color:var(--text-muted);">No locations tagged yet.</span>`;
+
+  const renderVipList = (arr, emptyMsg) => arr.length
+    ? arr.map(v => `
+        <button type="button" class="pulse-vip-row" data-scout-id="${safeEscape(v.scoutId)}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true })">
+          <span><strong>${safeEscape(v.name || "Contact")}</strong> <span class="domain-chip">${safeEscape(String(v.primaryDomain || "GENERAL").replace(/_/g, " "))}</span></span>
+          <span>🔥 ${Number(v.liveWarmth || 0)}% · ${Number(v.potentialScore || 50)}%</span>
+        </button>
+      `).join("")
+    : `<div style="font-size:0.75rem;color:var(--text-muted);">${emptyMsg}</div>`;
+
+  const scopeNote = (pulseRes.filterEngagementTag && pulseRes.filterEngagementTag !== "ALL")
+    ? `Mandate Scope: ${safeEscape(pulseRes.filterEngagementTag)}`
+    : "Shared Network (🔒 Restricted excluded)";
+
+  contentEl.innerHTML =
+    `<div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;">${scopeNote} · Open Commitments: <b>${Number(st.openCommitmentsTotal || 0)}</b> · Alerts: <b>${Number(st.alertsCount || 0)}</b></div>` +
+    `<div class="pulse-grid">` +
+      `<div class="pulse-subcard"><div class="pulse-subtitle">🏢 Shared Organizations</div><div style="display:flex;flex-wrap:wrap;gap:6px;">${orgHtml}</div></div>` +
+      `<div class="pulse-subcard"><div class="pulse-subtitle">🏭 Domains &amp; 📍 Locations</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">${domHtml}</div><div style="display:flex;flex-wrap:wrap;gap:6px;">${locHtml}</div></div>` +
+      `<div class="pulse-subcard"><div class="pulse-subtitle" style="color:var(--green);">📈 Rising Momentum</div>${renderVipList(rising, "No accelerating contacts right now.")}</div>` +
+      `<div class="pulse-subcard"><div class="pulse-subtitle" style="color:var(--amber);">❄️ Cooling VIPs (&ge; 75% Fit)</div>${renderVipList(cooling, "No cooling VIPs right now.")}</div>` +
+    `</div>`;
+}
+
+async function fetchNetworkPulse(forceRefresh = false) {
+  const webAppUrl = (localStorage.getItem("wov_scout_url") || "").trim();
+  if (!webAppUrl) return false;
+
+  const activeMandate = (pipelineFilterState.mandate && pipelineFilterState.mandate !== "ALL" && pipelineFilterState.mandate !== "__RESTRICTED__")
+    ? pipelineFilterState.mandate
+    : "";
+
+  if (!forceRefresh && cachedNetworkPulse && cachedPulseMandate === activeMandate) {
+    renderNetworkPulse_(cachedNetworkPulse);
+    return true;
+  }
+
+  const myPulseTok = (window._pulseFetchToken = (window._pulseFetchToken || 0) + 1);
+  const refBtn = document.getElementById("btnRefreshPulse");
+  const toggleBtn = document.getElementById("btnTogglePulse");
+  if (refBtn) refBtn.disabled = true;
+  if (toggleBtn && !cachedNetworkPulse) toggleBtn.innerText = "⏳...";
+
+  isFetchingPulse = true;
+  try {
+    const payload = { action: "getNetworkPulse" };
+    if (activeMandate) payload.engagementTag = activeMandate;
+    const res = await postScoutApi(payload);
+    if (myPulseTok !== window._pulseFetchToken) return false;
+    if (!res || !res.ok) throw new Error((res && res.error) || "Failed to load Network Pulse.");
+
+    cachedNetworkPulse = res;
+    cachedPulseMandate = activeMandate;
+    renderNetworkPulse_(res);
+    return true;
+  } catch (err) {
+    if (myPulseTok === window._pulseFetchToken) {
+      const contentEl = document.getElementById("networkPulseContent");
+      if (contentEl && isPulseExpanded) {
+        contentEl.innerHTML = `<div style="font-size:0.78rem;color:var(--red);margin-top:8px;">⚠️ ${escapeHtml(err && err.message ? err.message : err)}</div>`;
+      }
+    }
+    return false;
+  } finally {
+    if (myPulseTok === window._pulseFetchToken) {
+      isFetchingPulse = false;
+      if (refBtn) refBtn.disabled = false;
+      if (toggleBtn) toggleBtn.innerText = isPulseExpanded ? "⊟ Hide" : "👁️ Show";
+    }
+  }
+}
+
+function toggleNetworkPulse() {
+  isPulseExpanded = !isPulseExpanded;
+  renderNetworkPulse_(cachedNetworkPulse);
+  if (isPulseExpanded) {
+    fetchNetworkPulse(false);
+  }
+}
   // 🛡️ Self-Healing Connection Guard (Validates /exec + Syncs Desktop Pipeline)
   window.addEventListener("DOMContentLoaded", async () => {
     const savedUrl = (localStorage.getItem("wov_scout_url") || "").trim();
