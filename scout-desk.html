@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest-scout.json">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23f97316'/%3E%3C/svg%3E">
   <link rel="apple-touch-icon" href="logo-192.png">
-<link rel="stylesheet" href="css/scout.css?v=8">
+  <link rel="stylesheet" href="css/scout.css?v=9">
 </head>
 <body>
 
@@ -506,6 +506,21 @@
     </div>
     <div id="networkAskResult" style="display: none;"></div>
   </div>
+  <div class="network-pulse-box" id="networkPulseBox">
+    <div class="pulse-header">
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <strong style="font-size: 0.8rem; letter-spacing: 0.8px; text-transform: uppercase; color: var(--gold);">📊 Network Pulse</strong>
+        <span id="pulseStatsLine" style="font-size: 0.74rem; color: var(--text-muted);">Tap Show for live clusters &amp; VIPs</span>
+      </div>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+        <button type="button" class="btn-pill" id="btnRefreshPulse" onclick="fetchNetworkPulse(true)" style="display: none;">🔄</button>
+        <button type="button" class="btn-pill push" id="btnTogglePulse" onclick="toggleNetworkPulse()">👁️ Show</button>
+      </div>
+    </div>
+    <div id="networkPulseBody" style="display: none;">
+      <div id="networkPulseContent"></div>
+    </div>
+  </div>
   <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
     <span id="pipelineScopeLabel" style="font-size: 0.82rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">Latest Scouted Candidates</span>
     <button class="btn-pill" onclick="fetchPipeline(true)">🔄 Refresh</button>
@@ -568,6 +583,10 @@
   <div class="action-section-card">
     <div class="probes-title">🔔 Follow-Up &amp; Cooling Nudges (<span id="actionsNudgeCount">0</span>)</div>
     <div id="actionsNudgeList"><div style="color: var(--text-muted); font-size: 0.84rem;">Loading follow-ups...</div></div>
+  </div>
+  <div class="action-section-card" id="actionsAlertsCard" style="display: none;">
+    <div class="probes-title" style="color: var(--amber);">⚠️ Contradictions &amp; Drift (<span id="actionsAlertsCount">0</span>)</div>
+    <div id="actionsAlertsList"></div>
   </div>
 <div class="action-section-card" id="actionsStagingCard" style="display: none;">
     <div class="probes-title" style="color: var(--gold);">📲 Unmatched Business Messages (<span id="actionsStagingCount">0</span>)</div>
@@ -769,9 +788,9 @@
 </div>
 <div id="clientBriefPrintArea" aria-hidden="true"></div>
 <div id="toast">Message copied to clipboard!</div>
-<script src="js/scout-api.js?v=5"></script>
+<script src="js/scout-api.js?v=6"></script>
 <script src="js/scout-intake.js?v=6"></script>
-<script src="js/scout-workspace.js?v=11"></script>
-<script src="js/scout-pipeline-actions.js?v=11"></script>
+<script src="js/scout-workspace.js?v=12"></script>
+<script src="js/scout-pipeline-actions.js?v=12"></script>
 </body>
 </html>
