@@ -903,21 +903,27 @@ async function confirmOverlapEdge(targetScoutId, btnEl) {
       alert("⚠️ Graph edge notice: " + (err && err.message ? err.message : err));
       if (btnEl) { btnEl.disabled = false; btnEl.innerText = orig; }
     }
-  }
-  async function draftFromNextMove() {
-    const btn = document.getElementById("btnDraftFromMove");
+  }async function draftFromNextMove(useCurrentTab = false) {
+    const moveBtn = document.getElementById("btnDraftFromMove");
+    const tabBtn = document.getElementById("btnDraftThisTab");
+    const activeBtn = useCurrentTab ? (tabBtn || moveBtn) : (moveBtn || tabBtn);
     const reqScoutId = String(window.currentScoutId || "").trim();
-    if (!btn || btn.disabled || !reqScoutId || reqScoutId.indexOf("SCT_") !== 0) return;
+    if (!activeBtn || activeBtn.disabled || (moveBtn && moveBtn.disabled) || (tabBtn && tabBtn.disabled) || !reqScoutId || reqScoutId.indexOf("SCT_") !== 0) return;
 
-    const orig = btn.innerText;
-    btn.disabled = true;
-    btn.innerText = "⏳ Drafting...";
+    const orig = activeBtn.innerText;
+    if (moveBtn) moveBtn.disabled = true;
+    if (tabBtn) tabBtn.disabled = true;
+    activeBtn.innerText = "⏳ Drafting...";
 
     try {
-      const res = await postScoutApi({
+      const reqPayload = {
         action: "draftFromNextMove",
         scoutId: reqScoutId
-      });
+      };
+      if (useCurrentTab && typeof currentActiveChannel === "string" && currentActiveChannel) {
+        reqPayload.channel = currentActiveChannel;
+      }
+      const res = await postScoutApi(reqPayload);
       if (!res || !res.ok || !res.draft) throw new Error((res && res.error) || "Could not generate draft.");
       if (window.currentScoutId !== reqScoutId) return;
 
@@ -941,10 +947,12 @@ async function confirmOverlapEdge(targetScoutId, btnEl) {
     } catch (err) {
       alert("⚠️ Draft notice: " + (err && err.message ? err.message : err));
     } finally {
-      btn.disabled = false;
-      btn.innerText = orig;
+      if (moveBtn) moveBtn.disabled = false;
+      if (tabBtn) tabBtn.disabled = false;
+      activeBtn.innerText = orig;
     }
   }
+
 function sanitizeBriefText_(rawText) {
     const lines = String(rawText || "").replace(/\r\n/g, "\n").split("\n");
     const kept = [];
@@ -1209,16 +1217,37 @@ function sanitizeBriefText_(rawText) {
     const htmlOut = [];
     let inList = false;
     let afterHr = false;
+    let tableRows = [];
     const closeList = () => {
       if (inList) { htmlOut.push("</ul>"); inList = false; }
+    };
+    const flushTable = () => {
+      if (!tableRows.length) return;
+      const parseCells = ln => ln.replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
+      const headCells = parseCells(tableRows[0]);
+      htmlOut.push(`<table><thead><tr>${headCells.map(c => `<th>${renderSafeBriefInline_(c, safeEscape)}</th>`).join("")}</tr></thead><tbody>`);
+      for (let ti = 1; ti < tableRows.length; ti++) {
+        if (/^\|?[\s\-:|]+\|?$/.test(tableRows[ti])) continue;
+        const rCells = parseCells(tableRows[ti]);
+        htmlOut.push(`<tr>${headCells.map((_, ci) => `<td>${renderSafeBriefInline_(rCells[ci] || "", safeEscape)}</td>`).join("")}</tr>`);
+      }
+      htmlOut.push("</tbody></table>");
+      tableRows = [];
     };
 
     lines.forEach(rawLine => {
       const line = rawLine.trim();
       if (!line) {
         closeList();
+        flushTable();
         return;
       }
+      if (line.charAt(0) === "|" && line.indexOf("|", 1) !== -1) {
+        closeList();
+        tableRows.push(line);
+        return;
+      }
+      flushTable();
       if (/^---+$/.test(line)) {
         closeList();
         htmlOut.push("<hr>");
@@ -1248,9 +1277,69 @@ function sanitizeBriefText_(rawText) {
       }
     });
     closeList();
-
+    flushTable();
+    
     printEl.innerHTML = htmlOut.join("");
     window.print();
+  }
+function renderLatestDelta_(data) {
+    const box = document.getElementById("resLatestDeltaBox");
+    const metaEl = document.getElementById("resLatestDeltaMeta");
+    const textEl = document.getElementById("resLatestDeltaText");
+    if (!box || !metaEl || !textEl) return;
+
+    const chron = Array.isArray(data && data.chronicle) ? data.chronicle : [];
+    if (chron.length < 2) {
+      metaEl.innerText = "";
+      textEl.innerText = "";
+      box.style.display = "none";
+      return;
+    }
+
+    let deltaMeta = "";
+    let deltaText = "";
+
+    const dossierStr = String((data && data.dossier) || "");
+    const shiftM = dossierStr.match(/(?:^|\n)\s*(?:[-*•]\s*)?(?:📈\s*)?\*{0,2}POSITION SHIFTS\*{0,2}\s*:\s*([\s\S]*?)(?=\n\s*(?:[-*•]\s*)?(?:🎯|⚖️|🚩|🤝|📈)|$)/i);
+    if (shiftM && shiftM[1]) {
+      const cleanShift = String(shiftM[1]).replace(/\s+/g, " ").trim();
+      if (cleanShift && !/^(single snapshot|no prior delta|none|n\/a)/i.test(cleanShift)) {
+        deltaMeta = "Position Shift";
+        deltaText = cleanShift.slice(0, 320);
+      }
+    }
+
+    if (!deltaText) {
+      let latestEv = null;
+      for (let i = chron.length - 1; i >= 0; i--) {
+        const ev = chron[i];
+        if (!ev || typeof ev !== "object") continue;
+        if (String(ev.eventType || "").toUpperCase() === "PROFILE_MERGED" && i > 0) continue;
+        const snippet = String(ev.extractedContent || ev.inputNotes || "").replace(/\s+/g, " ").trim();
+        if (snippet) {
+          latestEv = ev;
+          deltaText = snippet.slice(0, 280) + (snippet.length > 280 ? "..." : "");
+          break;
+        }
+      }
+      if (latestEv) {
+        const d = latestEv.timestamp ? new Date(latestEv.timestamp) : null;
+        const dLabel = (d && !isNaN(d.getTime())) ? d.toLocaleDateString() : "";
+        const tLabel = String(latestEv.eventType || "UPDATE").replace(/_/g, " ");
+        deltaMeta = [tLabel, dLabel].filter(Boolean).join(" · ");
+      }
+    }
+
+    if (!deltaText) {
+      metaEl.innerText = "";
+      textEl.innerText = "";
+      box.style.display = "none";
+      return;
+    }
+
+    metaEl.innerText = deltaMeta;
+    textEl.innerText = deltaText;
+    box.style.display = "block";
   }
 
   // =========================================================================
@@ -1707,6 +1796,9 @@ if (isAmbiguousWeb) {
 
   // 5. Render Cumulative Interaction Chronicle (Newest First)
   renderChronicleList_(data.chronicle || []);
+  if (typeof renderLatestDelta_ === "function") {
+    renderLatestDelta_(data);
+  }
   renderPhase4Insights_(data);
 if (typeof renderNetworkOverlaps_ === "function") {
     renderNetworkOverlaps_(window._currentNetworkOverlaps || []);
