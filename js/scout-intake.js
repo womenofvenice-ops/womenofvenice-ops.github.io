@@ -825,6 +825,31 @@ const genBtn = document.getElementById("genericFileBtn");
     if (intakeMode !== "APPEND" || castingChecked) {
       payload.isCastingLead = castingChecked;
     }
+      const rawPickedLenses = Array.isArray(window._intakeSelectedScopes) ? window._intakeSelectedScopes.slice() : [];
+    if (intakeMode !== "APPEND") {
+      const newLenses = rawPickedLenses.slice();
+      if (castingChecked && !newLenses.includes("WOV_CASTING")) newLenses.push("WOV_CASTING");
+      if (newLenses.length > 0) payload.activeScopes = newLenses;
+    } else if (rawPickedLenses.length > 0) {
+      let existingScopes = (window.currentScoutId === selectedAppendScoutId && Array.isArray(window._currentProfileMeta?.activeScopes))
+        ? window._currentProfileMeta.activeScopes.slice()
+        : (typeof findCandidateByScoutId === "function" && Array.isArray(findCandidateByScoutId(selectedAppendScoutId)?.entityMeta?.activeScopes)
+            ? findCandidateByScoutId(selectedAppendScoutId).entityMeta.activeScopes.slice()
+            : null);
+      if (!existingScopes) {
+        try {
+          const profLook = await postScoutApi({ action: "getScoutProfile", scoutId: selectedAppendScoutId });
+          if (profLook && profLook.ok && Array.isArray(profLook.entityMeta?.activeScopes)) {
+            existingScopes = profLook.entityMeta.activeScopes.slice();
+          }
+        } catch (eScLook) {}
+      }
+      let mergedScopes = Array.from(new Set((existingScopes || []).concat(rawPickedLenses)));
+      if (castingChecked && !mergedScopes.includes("WOV_CASTING")) mergedScopes.push("WOV_CASTING");
+      mergedScopes = mergedScopes.filter(s => s && s !== "GENERAL");
+      if (mergedScopes.length === 0) mergedScopes = ["GENERAL"];
+      payload.activeScopes = mergedScopes.slice(0, 6);
+    }
       if (mandateTags.length > 0) {
       payload.engagementTags = mandateTags;
     }
