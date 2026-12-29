@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest-scout.json">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23f97316'/%3E%3C/svg%3E">
   <link rel="apple-touch-icon" href="logo-192.png">
-<link rel="stylesheet" href="css/scout.css?v=10">
+<link rel="stylesheet" href="css/scout.css?v=11">
 </head>
 <body>
 
@@ -133,8 +133,8 @@
     </div>
       <div class="lens-picker-row" id="intakeLensRow" style="display: none;"></div>
     <div id="analysisFocusWrap" style="display: none; margin-bottom: 4px;">
-      <label for="analysisFocus">🎯 Analyst Question / Steering (Optional — does not alter bio)</label>
-      <input type="text" id="analysisFocus" placeholder="e.g. Check credentials, red flags, or Milan availability..." autocomplete="off" oninput="updateAnalysisFocusBadge_()">
+      <label for="analysisFocus">🎯 Analyst Question (Optional — paste field notes or listing URLs in the top box above)</label>
+      <input type="text" id="analysisFocus" placeholder="Ask a question only (paste notes, @handles, or URLs in Field Notes above)..." autocomplete="off" oninput="updateAnalysisFocusBadge_()">
     <label class="casting-toggle-pill" style="margin-bottom: 10px;" title="Persist this Focus as an Active Watch Objective so future emails/messages evaluate against it">
         <input type="checkbox" id="intakePersistObjective">
         <span>📌 Keep as Active Watch Objective</span>
@@ -427,6 +427,11 @@
        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <button type="button" class="btn-pill push" id="btnDraftFromMove" onclick="draftFromNextMove()" title="Generate fresh elicitation draft from Recommended Next Move + Objective + Gaps">✉️ Draft From Next Move</button>
            <button type="button" class="btn-pill" id="btnDraftThisTab" onclick="draftFromNextMove(true)" title="Draft specifically for the currently selected channel tab">✍️ Draft This Tab</button>
+        <select id="draftLangSelect" class="draft-lang-select" aria-label="Outreach draft language" title="Override outreach draft language">
+              <option value="">🌐 Auto</option>
+              <option value="it">🇮🇹 IT</option>
+              <option value="en">🇬🇧 EN</option>
+            </select>
          <span style="font-weight: normal; color: var(--gold); font-size: 0.75rem;">Human-Approved</span>
           </div>
         </div>
@@ -621,7 +626,10 @@
     <input type="text" id="webAppUrl" placeholder="https://script.google.com/macros/s/.../exec">
 
     <label for="scoutAccessKey">Scout Access Key (Passcode)</label>
-    <input type="password" id="scoutAccessKey" autocomplete="off" placeholder="Required — must match SCOUT_ACCESS_KEY in Script Properties">
+    <div class="secret-key-wrap">
+      <input type="text" id="scoutAccessKey" class="secret-mask-input" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" placeholder="Required — must match SCOUT_ACCESS_KEY in Script Properties">
+      <button type="button" class="btn-pill" id="btnToggleAccessKey" onclick="toggleAccessKeyMask()" title="Show / Hide Access Key">👁️</button>
+    </div>
 
     <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 16px;">
       Saved locally in your browser. Pointing directly to your <code>WOV_SCOUT_SATELLITE</code> <code>/exec</code> deployment.
@@ -799,9 +807,9 @@
 </div>
 <div id="clientBriefPrintArea" aria-hidden="true"></div>
 <div id="toast">Message copied to clipboard!</div>
-<script src="js/scout-api.js?v=7"></script>
-<script src="js/scout-intake.js?v=6"></script>
-<script src="js/scout-workspace.js?v=13"></script>
+<script src="js/scout-api.js?v=8"></script>
+<script src="js/scout-intake.js?v=7"></script>
+<script src="js/scout-workspace.js?v=14"></script>
 <script src="js/scout-pipeline-actions.js?v=13"></script>
 </body>
 </html>
