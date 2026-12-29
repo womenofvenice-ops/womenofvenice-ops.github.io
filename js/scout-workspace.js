@@ -529,6 +529,37 @@
       renderEntityChipsDom_(entities, reqScoutId);
     }
   }
+function goToRecommendedDraft(rawChan) {
+    const ch = String(rawChan || "").trim().toUpperCase();
+    const uiChan = (ch === "EMAIL" || ch === "FORMAL_LETTER")
+      ? "email"
+      : ((ch.indexOf("INSTAGRAM") !== -1 || ch === "IG" || ch === "SOCIAL_DM") ? "instagram_dm" : "whatsapp");
+    if (typeof switchChannel === "function") switchChannel(uiChan);
+    const box = document.getElementById("draftContent");
+    if (box) {
+      box.scrollIntoView({ behavior: "smooth", block: "center" });
+      box.focus();
+    }
+  }
+
+  function copyDraftAndOpenPortal(rawUrl) {
+    const cleanUrl = String(rawUrl || "").trim();
+    if (!/^https?:\/\//i.test(cleanUrl)) return;
+    const draftText = String(document.getElementById("draftContent")?.value || "").trim();
+    let copiedAttempted = false;
+    if (draftText && navigator.clipboard && navigator.clipboard.writeText) {
+      copiedAttempted = true;
+      navigator.clipboard.writeText(draftText).catch(() => {});
+    }
+    const win = window.open(cleanUrl, "_blank", "noopener,noreferrer");
+    if (typeof showToast === "function") {
+      if (!win) {
+        showToast(copiedAttempted ? "📋 Draft copied — tap 🔗 Open Ad / Portal!" : "Tap 🔗 Open Ad / Portal to open listing.");
+      } else {
+        showToast(copiedAttempted ? "📋 Draft copied & listing opened!" : "🔗 Listing opened!");
+      }
+    }
+  }
 
   function renderPhase4Insights_(data) {
     const recBox = document.getElementById("resRecommendedMoveBox");
@@ -598,7 +629,19 @@
         `</div>` +
         (latestRec.optimal_timing ? `<div style="font-size:0.78rem;color:var(--gold);margin-top:4px;">⏱️ Timing: ${safeEscape(latestRec.optimal_timing)}</div>` : "") +
         (latestRec.rationale ? `<div style="font-size:0.82rem;color:#cbd5e1;margin-top:4px;">${safeEscape(latestRec.rationale)}</div>` : "") +
-        (alts.length ? `<div style="font-size:0.76rem;color:var(--text-muted);margin-top:6px;">Alternatives: ${alts.map(a => safeEscape(a)).join(" · ")}</div>` : "");
+        (alts.length ? `<div style="font-size:0.76rem;color:var(--text-muted);margin-top:6px;">Alternatives: ${alts.map(a => safeEscape(a)).join(" · ")}</div>` : "") +
+        (function() {
+          const recChanRaw = String(latestRec.best_channel || "WHATSAPP").trim().toUpperCase();
+          const recChanDisp = (recChanRaw === "HOLD") ? "WHATSAPP" : recChanRaw;
+          const adBtnEl = document.getElementById("btnOpenAdPortal");
+          const livePortalHref = (adBtnEl && adBtnEl.style.display !== "none" && /^https?:\/\//i.test(adBtnEl.getAttribute("href") || ""))
+            ? String(adBtnEl.getAttribute("href") || "").trim()
+            : "";
+          return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">` +
+            `<button type="button" class="btn-pill push" data-chan="${safeEscape(recChanDisp)}" onclick="goToRecommendedDraft(this.dataset.chan)">👇 Review &amp; Send (${safeEscape(recChanDisp.replace(/_/g, " "))})</button>` +
+            (livePortalHref ? `<button type="button" class="btn-pill" data-url="${safeEscape(livePortalHref)}" onclick="copyDraftAndOpenPortal(this.dataset.url)">📋 Copy Draft &amp; Open Listing →</button>` : "") +
+            `</div>`;
+        })();
       recBox.style.display = "block";
     }
 
@@ -923,6 +966,8 @@ async function confirmOverlapEdge(targetScoutId, btnEl) {
       if (useCurrentTab && typeof currentActiveChannel === "string" && currentActiveChannel) {
         reqPayload.channel = currentActiveChannel;
       }
+      const langVal = String(document.getElementById("draftLangSelect")?.value || "").trim().toLowerCase();
+      if (langVal) reqPayload.lang = langVal;
       const res = await postScoutApi(reqPayload);
       if (!res || !res.ok || !res.draft) throw new Error((res && res.error) || "Could not generate draft.");
       if (window.currentScoutId !== reqScoutId) return;
@@ -1079,6 +1124,39 @@ function sanitizeBriefText_(rawText) {
     return out.join("\n").trim();
   }
 
+  function clampCleanPhrase_(rawStr, maxLen) {
+    const s = String(rawStr || "").replace(/\s+/g, " ").trim();
+    if (!s || s.length <= maxLen) return s;
+    let cut = s.slice(0, maxLen);
+    const lastSpace = cut.lastIndexOf(" ");
+    if (lastSpace > Math.floor(maxLen * 0.55)) {
+      cut = cut.slice(0, lastSpace);
+    }
+    cut = cut.replace(/[,;:\-(/]+$/, "").trim();
+    const openParens = (cut.match(/\(/g) || []).length;
+    const closeParens = (cut.match(/\)/g) || []).length;
+    if (openParens > closeParens) {
+      const lastOpen = cut.lastIndexOf("(");
+      if (lastOpen > Math.floor(maxLen * 0.4)) {
+        cut = cut.slice(0, lastOpen).replace(/[,;:\-(/]+$/, "").trim();
+      } else {
+        cut += ")";
+      }
+    }
+    return cut + "…";
+  }
+
+  function extractShortlistLeverage_(rawSummary) {
+    const cleaned = sanitizeBriefText_(String(rawSummary || ""));
+    if (!cleaned) return "";
+    const lines = cleaned.split("\n").map(l => l.replace(/^[-*•#]+\s*/, "").trim()).filter(Boolean);
+    const isEmptyHeader = ln => /^(?:🎯|⚖️|🚩|🤝|📈)?\s*\*{0,2}[A-Z][A-Z\s,&/]{3,48}\*{0,2}\s*:?\s*$/.test(ln);
+    const substantive = lines.filter(ln => !isEmptyHeader(ln) && !/^single snapshot/i.test(ln));
+    if (!substantive.length) return "";
+    const pref = substantive.find(ln => /(MUTUAL LEVERAGE|INCENTIVES|DECISION AUTHORITY|opportunity|collab|partner|budget|role)/i.test(ln)) || substantive[0];
+    return pref.replace(/\*{1,2}/g, "").replace(/^(?:🎯|⚖️|🚩|🤝|📈)\s*[^:]{3,45}:\s*/i, "").replace(/\|/g, "/").trim();
+  }
+
   function getEligibleMandateShortlist_() {
     if (typeof getFilteredCandidates !== "function") return [];
     const gdprRe = /(OPT(ED)?_?OUT|TAKEDOWN|REVOKED|ERASED|DELETED)/i;
@@ -1138,14 +1216,14 @@ function sanitizeBriefText_(rawText) {
       }
 
       const rawSummary = String(c.livingDossier || c.reconDossier || c.encounterContext || "").trim();
-      const firstLine = sanitizeBriefText_(rawSummary).split("\n").map(l => l.replace(/^[-*•#]+\s*/, "").trim()).find(Boolean) || "Pending deeper context";
-      rowCells.push(cleanCell(firstLine).slice(0, 140));
+      const levTxt = extractShortlistLeverage_(rawSummary) || "Pending deeper context";
+      rowCells.push(clampCleanPhrase_(levTxt, 145));
 
       if (incProbes) {
         const probesArr = Array.isArray(c.activeProbes) ? c.activeProbes : [];
         const p0 = probesArr[0];
         const pTxt = (typeof p0 === "string") ? p0 : ((p0 && (p0.suggested_human_experiment || p0.uncertainty)) || "");
-        rowCells.push(cleanCell(pTxt).slice(0, 110) || "Confirm core availability & priorities");
+        rowCells.push(clampCleanPhrase_(cleanCell(pTxt), 110) || "Confirm core availability & priorities");
       }
 
       out.push("| " + rowCells.join(" | ") + " |");
@@ -1498,6 +1576,8 @@ function renderLatestDelta_(data) {
     if (chatWebIn) { chatWebIn.value = ""; chatWebIn.style.display = "none"; }
     const chatQIn = document.getElementById("chatQuestionInput");
     if (chatQIn) chatQIn.value = "";
+    const dLangSel = document.getElementById("draftLangSelect");
+    if (dLangSel) dLangSel.value = "";
  const briefBox = document.getElementById("preMeetingBriefBox");
       if (briefBox) briefBox.style.display = "none";
       const briefContent = document.getElementById("preMeetingBriefContent");
@@ -1666,6 +1746,39 @@ const scopeRow = document.getElementById("resScopeRow");
     }
     if (isPortalOnly) {
       chips.push(`<span class="scope-chip">🌐 Portal-Only (Reply via Listing)</span>`);
+    }
+    if (Array.isArray(profMeta.secondaryNames)) {
+      const selfNormNm = normEntityCompare_(data.name || "");
+      profMeta.secondaryNames.forEach(sn => {
+        const cleanSn = String(sn || "").trim();
+        if (cleanSn && normEntityCompare_(cleanSn) !== selfNormNm) {
+          chips.push(`<span class="scope-chip">🏷️ aka ${safeEscape(cleanSn)}</span>`);
+        }
+      });
+    }
+    if (Array.isArray(data.chronicle)) {
+      const chanSeen = {};
+      const addChanChip = (key, label) => {
+        if (!chanSeen[key] && Object.keys(chanSeen).length < 5) {
+          chanSeen[key] = true;
+          chips.push(`<span class="channel-chip">${label}</span>`);
+        }
+      };
+      data.chronicle.forEach(ev => {
+        if (!ev || typeof ev !== "object") return;
+        const sc = String(ev.sourceChannel || "").toUpperCase();
+        const et = String(ev.eventType || "").toUpperCase();
+        const dv = String(ev.deviceTag || "").toLowerCase();
+        if (et.indexOf("WHATSAPP") !== -1) addChanChip("WA", "💬 WA");
+        else if (et.indexOf("INSTAGRAM") !== -1) addChanChip("IG", "📸 IG");
+        else if (et.indexOf("TELEGRAM") !== -1) addChanChip("TG", "✈️ TG");
+        else if (et.indexOf("LINKEDIN") !== -1) addChanChip("LI", "💼 LI");
+        else if (sc === "GMAIL" || et.indexOf("GMAIL") !== -1) addChanChip("EM", "📧 Email");
+        else if (sc === "PHONE_CALL" || et === "PHONE_CALL_LOG") addChanChip("CL", "📞 Call");
+        else if (et === "WEARABLE_LONGFORM_AUDIO" || dv === "i8") addChanChip("I8", "🎙️ i8");
+        else if (et === "POV_VIDEO_CAPTURE") addChanChip("VD", "🕶️ Video");
+        else if (et === "DRIVE_PDF_INGEST" || et === "DRIVE_IMAGE_INGEST") addChanChip("DC", "📄 Doc");
+      });
     }
     scopeRow.innerHTML = chips.join("");
     scopeRow.style.display = chips.length > 0 ? "flex" : "none";
