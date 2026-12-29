@@ -766,7 +766,7 @@ const genBtn = document.getElementById("genericFileBtn");
     }
 
     const btn = document.getElementById("btnAnalyze");
-    const notes = document.getElementById("fieldNotes").value.trim();
+    let notes = document.getElementById("fieldNotes").value.trim();
     // 🛡️ Guard against submitting while recording or encoding audio
     if (mediaRecorder && mediaRecorder.state === "recording") {
       alert("Please stop the voice recording before running due diligence.");
@@ -777,11 +777,26 @@ const genBtn = document.getElementById("genericFileBtn");
       return;
     }
     const hasAnyMedia = getStep1Attachments_().length > 0;
+    let analysisFocus = (document.getElementById("analysisFocus")?.value || "").trim();
+    if (!notes && !hasAnyMedia && /^https?:\/\/\S+$/i.test(analysisFocus)) {
+      if (confirm("You pasted a URL into 🎯 Focus instead of 📝 Field Notes.\n\nMove it into Field Notes above and continue?")) {
+        const notesEl = document.getElementById("fieldNotes");
+        const focusEl = document.getElementById("analysisFocus");
+        if (notesEl) notesEl.value = analysisFocus;
+        if (focusEl) focusEl.value = "";
+        notes = analysisFocus;
+        analysisFocus = "";
+        if (typeof updateAnalysisFocusBadge_ === "function") updateAnalysisFocusBadge_();
+      } else {
+        document.getElementById("fieldNotes")?.focus();
+        return;
+      }
+    }
     if (!notes && !hasAnyMedia) {
       alert("Please provide an encounter note, business card photo, or voice memo.");
       return;
     }
-
+      
     // 🛡️ Append Mode Validation (before locking button)
     if (intakeMode === "APPEND" && !selectedAppendScoutId) {
       alert("Please search and select a profile to append to, or switch to '✨ New Contact'.");
@@ -797,8 +812,6 @@ const genBtn = document.getElementById("genericFileBtn");
     const extraAssets = allAtts.slice(1, 3).map(a => ({ base64Asset: a.base64Asset, mimeType: a.mimeType }));
 
     const castingChecked = Boolean(document.getElementById("intakeCastingToggle")?.checked);
-    const analysisFocus = (document.getElementById("analysisFocus")?.value || "").trim();
-
     const persistObjective = Boolean(document.getElementById("intakePersistObjective")?.checked && analysisFocus);
     const rawEngTags = String(document.getElementById("intakeEngagementTags")?.value || "");
     const mandateTags = Array.from(new Set(
