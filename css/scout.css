@@ -1874,4 +1874,41 @@
       color: #111827;
     }
   }
+/* Batch P2: Masked Secret Input, Draft Language Selector & Channel Chips */
+  .secret-key-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 16px;
+  }
+  .secret-key-wrap input {
+    margin-bottom: 0;
+    flex: 1;
+  }
+  .secret-mask-input {
+    -webkit-text-security: disc;
+  }
+  .draft-lang-select {
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border);
+    color: var(--text-main);
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    outline: none;
+  }
+  .channel-chip {
+    display: inline-block;
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    color: #bae6fd;
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 99px;
+    letter-spacing: 0.2px;
+  }
+
 
