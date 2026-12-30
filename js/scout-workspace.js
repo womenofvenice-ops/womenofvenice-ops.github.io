@@ -2169,26 +2169,84 @@ const claimsBox = document.getElementById("resClaimsBox");
 
   function updateLaunchButton() {
     const btn = document.getElementById("btnLaunchApp");
-    const text = encodeURIComponent(document.getElementById("draftContent").value);
+    const gmailBtn = document.getElementById("btnLaunchGmailWeb");
+    const rawText = document.getElementById("draftContent").value;
+    const text = encodeURIComponent(rawText);
 
     if (currentActiveChannel === "whatsapp") {
       btn.className = "btn-action whatsapp";
       btn.innerText = "📲 Open in WhatsApp";
-    const rawPhone = String(currentPhone || "").trim();
+      btn.setAttribute("target", "_blank");
+      btn.rel = "noopener noreferrer";
+      const rawPhone = String(currentPhone || "").trim();
       let waDigits = rawPhone.replace(/\D/g, "");
       if (waDigits.indexOf("00") === 0) waDigits = waDigits.slice(2);
       const hasIntlPhone = (/^\s*(\+|00)/.test(rawPhone) && waDigits.length >= 9) || waDigits.length >= 11;
       btn.href = hasIntlPhone
         ? `https://api.whatsapp.com/send?phone=${encodeURIComponent(waDigits)}&text=${text}`
-        : `https://api.whatsapp.com/send?text=${text}`;      btn.style.display = "block";
+        : `https://api.whatsapp.com/send?text=${text}`;
+      btn.style.display = "block";
+      if (gmailBtn) gmailBtn.style.display = "none";
     } else if (currentActiveChannel === "email") {
+      const isCast = Boolean(window._currentProfileMeta && window._currentProfileMeta.isCastingLead);
+      const subj = isCast ? "Women of Venice // Directorial Invitation" : "Following up";
       btn.className = "btn-action highlight";
       btn.innerText = "✉️ Open in Mail Client";
-      // 🛡️ Pre-populate recipient email discovered by Gemini
-      btn.href = `mailto:${encodeURIComponent(currentEmail)}?subject=${encodeURIComponent("Women of Venice // Directorial Invitation")}&body=${text}`;
+      btn.removeAttribute("target");
+      btn.removeAttribute("rel");
+      btn.href = `mailto:${encodeURIComponent(currentEmail)}?subject=${encodeURIComponent(subj)}&body=${text}`;
       btn.style.display = "block";
+      if (gmailBtn) {
+        gmailBtn.href = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(currentEmail)}&su=${encodeURIComponent(subj)}&body=${text}`;
+        gmailBtn.style.display = "block";
+      }
     } else {
       btn.style.display = "none";
+      if (gmailBtn) gmailBtn.style.display = "none";
+    }
+  }
+function openGoogleCalendarSchedule() {
+    const reqSid = String(window.currentScoutId || "").trim();
+    if (!reqSid || reqSid.indexOf("SCT_") !== 0) {
+      alert("Open a contact profile first.");
+      return;
+    }
+    const rawName = (document.getElementById("resName")?.innerText || "").trim() || "Contact";
+    const safeTitle = "Meeting — " + sanitizeBriefText_(rawName).slice(0, 80);
+    const meta = (window._currentProfileMeta && typeof window._currentProfileMeta === "object") ? window._currentProfileMeta : {};
+    const safeLoc = meta.locationTag ? sanitizeBriefText_(meta.locationTag).slice(0, 100) : "";
+
+    const cleanGuest = String(typeof currentEmail !== "undefined" ? currentEmail : "").trim();
+    const hasValidGuest = Boolean(
+      cleanGuest &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanGuest) &&
+      !/^unknown@|@(example\.(com|org|net)|test\.com)$/i.test(cleanGuest)
+    );
+
+    const detailLines = ["Meeting with " + sanitizeBriefText_(rawName) + "."];
+    const openComms = Array.isArray(meta.openCommitments) ? meta.openCommitments : [];
+    if (openComms.length > 0) {
+      detailLines.push("");
+      detailLines.push("Open items:");
+      openComms.slice(0, 4).forEach(cm => {
+        if (cm && cm.action) {
+          detailLines.push("- " + sanitizeBriefText_(String(cm.owner || "Team") + ": " + String(cm.action)));
+        }
+      });
+    }
+    const safeDetails = sanitizeBriefText_(detailLines.join("\n")).slice(0, 800);
+
+    const params = new URLSearchParams();
+    params.set("action", "TEMPLATE");
+    params.set("text", safeTitle);
+    if (safeDetails) params.set("details", safeDetails);
+    if (safeLoc) params.set("location", safeLoc);
+    if (hasValidGuest) params.set("add", cleanGuest);
+
+    const calUrl = "https://calendar.google.com/calendar/render?" + params.toString();
+    const win = window.open(calUrl, "_blank", "noopener,noreferrer");
+    if (!win && typeof showToast === "function") {
+      showToast("⚠️ Popup blocked — allow popups for this site to open Calendar.");
     }
   }
 
@@ -2416,7 +2474,7 @@ function toggleEditArchiveReason_() {
     const secondaryEmails = (document.getElementById("editSecondaryEmails")?.value || "").trim();
     const secondaryHandles = (document.getElementById("editSecondaryHandles")?.value || "").trim();
     const secondaryPhones = (document.getElementById("editSecondaryPhones")?.value || "").trim();
-
+    const secondaryNames = (document.getElementById("editSecondaryNames")?.value || "").trim();
     let activeScopes = String(document.getElementById("editActiveScopes")?.value || "")
       .split(/[\n,;]+/)
       .map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, ""))
@@ -2502,6 +2560,8 @@ function toggleEditArchiveReason_() {
       secondaryEmails: secondaryEmails,
       secondaryHandles: secondaryHandles,
       secondaryPhones: secondaryPhones
+     ,
+      secondaryNames: secondaryNames
     };
     const prevWatchVal = String((window._currentProfileMeta && window._currentProfileMeta.watchState) || "PASSIVE").trim().toUpperCase();
     const nextWatchVal = String(document.getElementById("editWatchState")?.value || "PASSIVE").trim().toUpperCase();
