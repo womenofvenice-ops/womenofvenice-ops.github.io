@@ -1568,6 +1568,15 @@ async function askNetworkScouts() {
                 <div><strong>${safeEscape(pName)}</strong>${pRest}${pTags} <span class="domain-chip">${safeEscape(pDom)}</span></div>
                 <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px;">${safeEscape(p.reason || "")}</div>
               </div>
+             ${(function() {
+                  const sTags = Array.isArray(p.sourceTags) ? p.sourceTags : [];
+                  const wPaths = Array.isArray(p.warmPaths) ? p.warmPaths : [];
+                  const cChips = sTags.map(t => `<span class="scope-chip">${safeEscape(t)}</span>`).concat(
+                    wPaths.map(w => `<span class="scope-chip casting">🤝 ${safeEscape(w)}</span>`)
+                  );
+                  return cChips.length ? `<div class="network-cite-row">${cChips.join("")}</div>` : "";
+                })()}
+              </div>
               <span class="badge ${pScore >= 80 ? "badge-priority" : "badge-promising"}" style="font-size: 0.72rem; padding: 3px 8px;">${p.liveWarmth != null ? `🔥 ${Number(p.liveWarmth)}% · ` : ""}${safeEscape(pScore)}% Fit · ${safeEscape(p.engagementStage || "")}</span>
             </button>
           `;
@@ -1634,6 +1643,16 @@ function applyPulseDomainFilter(domainVal) {
     return;
   }
   setPipelineFilter("sector", cleanDom, targetBtn || null);
+  const feedEl = document.getElementById("pipelineFeedContainer");
+  if (feedEl) feedEl.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function pivotToPipelineFilter(term) {
+  const cleanTerm = String(term || "").trim();
+  const inp = document.getElementById("pipelineSearchInput");
+  if (inp) inp.value = cleanTerm;
+  pipelineFilterState.search = cleanTerm.toLowerCase();
+  if (typeof switchView === "function") switchView("pipeline");
+  applyPipelineFilters();
   const feedEl = document.getElementById("pipelineFeedContainer");
   if (feedEl) feedEl.scrollIntoView({ behavior: "smooth", block: "start" });
 }
