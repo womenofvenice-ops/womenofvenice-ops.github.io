@@ -1948,3 +1948,26 @@
     overflow-y: auto;
   }
 
+/* Batch P6: Chronicle Filter Pills, Clickable Scope Pivots & Ask Network Citations */
+  .chronicle-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 10px;
+  }
+  .scope-pivot-btn {
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .scope-pivot-btn:hover {
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+  .network-cite-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 5px;
+  }
+
+
