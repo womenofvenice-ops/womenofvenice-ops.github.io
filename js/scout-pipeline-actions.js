@@ -653,6 +653,10 @@ function openMergeModal(primaryScoutId) {
   if (nameEl) nameEl.innerText = primary.fullName || "Unknown Contact";
   if (idEl) idEl.innerText = `[${primary.scoutId}]`;
   if (manualEl) manualEl.value = "";
+  const msIn = document.getElementById("mergeSearchInput");
+  if (msIn) msIn.value = "";
+  const msRes = document.getElementById("mergeSearchResults");
+  if (msRes) msRes.innerHTML = "";
   if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.innerText = "🔗 Confirm Merge"; }
 
   if (selectEl) {
@@ -689,6 +693,87 @@ function closeMergeModal() {
   const modal = document.getElementById("mergeModal");
   if (modal) modal.style.display = "none";
   window._mergePrimaryScoutId = "";
+}
+function pickMergeDuplicateTarget_(scoutId) {
+  const cleanId = String(scoutId || "").trim();
+  const manualEl = document.getElementById("mergeManualId");
+  const selEl = document.getElementById("mergeDuplicateSelect");
+  const msIn = document.getElementById("mergeSearchInput");
+  const resEl = document.getElementById("mergeSearchResults");
+  if (manualEl) manualEl.value = cleanId;
+  if (selEl) selEl.value = "";
+  if (msIn) msIn.value = cleanId;
+  if (resEl) resEl.innerHTML = "";
+}
+
+function searchMergeDuplicateTargets_(rawQuery) {
+  const query = String(rawQuery || "").trim().toLowerCase();
+  const resEl = document.getElementById("mergeSearchResults");
+  if (!resEl) return;
+
+  clearTimeout(window._mergeSearchTimer);
+  const myTok = (window._mergeSearchToken = (window._mergeSearchToken || 0) + 1);
+  if (query.length < 2) {
+    resEl.innerHTML = "";
+    return;
+  }
+
+  const primaryId = String(window._mergePrimaryScoutId || "").trim();
+  const safeEscape = (typeof escapeHtml === "function")
+    ? escapeHtml
+    : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+  const isKnownPromoted = sid => {
+    const c = (typeof findCandidateByScoutId === "function") ? findCandidateByScoutId(sid) : null;
+    return Boolean(c && String(c.engagementStage || c.nurtureStatus || "").trim().toUpperCase() === "PROMOTED");
+  };
+
+  let localHits = [];
+  if (Array.isArray(cachedCandidates)) {
+    localHits = cachedCandidates.filter(c => {
+      if (!c || !c.scoutId || c.scoutId === primaryId || isKnownPromoted(c.scoutId)) return false;
+      const meta = c.entityMeta || {};
+      const aliasHit = Array.isArray(meta.secondaryNames) && meta.secondaryNames.some(sn => String(sn || "").toLowerCase().includes(query));
+      return (c.fullName && c.fullName.toLowerCase().includes(query)) ||
+             (c.primaryHandle && c.primaryHandle.toLowerCase().includes(query)) ||
+             (c.contactEmail && c.contactEmail.toLowerCase().includes(query)) ||
+             aliasHit ||
+             c.scoutId.toLowerCase().includes(query);
+    }).slice(0, 5);
+  }
+
+  const renderHits = hits => {
+    if (!hits.length) {
+      resEl.innerHTML = `<span style="font-size:0.74rem;color:var(--text-muted);">No matching non-promoted records found.</span>`;
+      return;
+    }
+    resEl.innerHTML = hits.map(m => {
+      const mSid = safeEscape(m.scoutId);
+      const mName = safeEscape(m.fullName || "Contact");
+      const mMeta = safeEscape(m.primaryHandle || m.contactEmail || m.scoutId);
+      return `<button type="button" class="btn-pill" data-scout-id="${mSid}" onclick="pickMergeDuplicateTarget_(this.dataset.scoutId)">🔗 ${mName} (${mMeta}) [${mSid}]</button>`;
+    }).join("");
+  };
+
+  if (localHits.length) renderHits(localHits);
+  else resEl.innerHTML = `<span style="font-size:0.74rem;color:var(--text-muted);">Searching cloud...</span>`;
+
+  window._mergeSearchTimer = setTimeout(async () => {
+    if (myTok !== window._mergeSearchToken) return;
+    try {
+      const res = await postScoutApi({ action: "searchScoutProfiles", query: query });
+      if (myTok !== window._mergeSearchToken) return;
+      if (res && res.ok && Array.isArray(res.matches)) {
+        const seen = new Set(localHits.map(x => x.scoutId));
+        const cloudHits = res.matches.filter(m => m && m.scoutId && m.scoutId !== primaryId && !isKnownPromoted(m.scoutId) && !seen.has(m.scoutId));
+        renderHits(localHits.concat(cloudHits).slice(0, 6));
+      } else if (!localHits.length) {
+        renderHits([]);
+      }
+    } catch (e) {
+      if (myTok === window._mergeSearchToken && !localHits.length) renderHits([]);
+    }
+  }, 280);
 }
 
 async function executeProfileMerge() {
@@ -1029,6 +1114,8 @@ const alertsCard = document.getElementById("actionsAlertsCard");
               <div style="font-size: 0.8rem; color: #e2e8f0; margin-top: 3px;">${safeEscape(al.claim || "")}${al.note ? ` <span style="color: var(--text-muted);">— ${safeEscape(al.note)}</span>` : ""}</div>
             </div>
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button type="button" class="btn-pill" data-scout-id="${sidEsc}" data-claim-key="${safeEscape(String(al.claim || "").trim().toLowerCase().slice(0, 90))}" onclick="resolveActionAlert(this.dataset.scoutId, this.dataset.claimKey, 'CORROBORATED', this)" title="Mark verified / resolved">✓ Verified</button>
+              <button type="button" class="btn-pill danger" data-scout-id="${sidEsc}" data-claim-key="${safeEscape(String(al.claim || "").trim().toLowerCase().slice(0, 90))}" onclick="resolveActionAlert(this.dataset.scoutId, this.dataset.claimKey, 'DISMISSED', this)" title="Dismiss false alarm">✕ Dismiss</button>
               <button type="button" class="btn-pill push" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true, initialTab: 'intel', triggerBtn: this })">📂 Inspect Intel</button>
             </div>
           </div>
@@ -1051,6 +1138,54 @@ const alertsCard = document.getElementById("actionsAlertsCard");
       `).join("");
       revCard.style.display = "block";
     }
+  }
+}
+async function resolveActionAlert(scoutId, claimKey, nextStatus, btnEl) {
+  const reqScoutId = String(scoutId || "").trim();
+  const cleanKey = String(claimKey || "").trim().toLowerCase().slice(0, 90);
+  const statusUp = String(nextStatus || "").trim().toUpperCase();
+  if (!reqScoutId || reqScoutId.indexOf("SCT_") !== 0 || !cleanKey || (statusUp !== "CORROBORATED" && statusUp !== "DISMISSED")) return;
+  if (btnEl && btnEl.disabled) return;
+
+  const rowEl = btnEl ? btnEl.closest(".action-row-item") : null;
+  const rowBtns = rowEl ? Array.from(rowEl.querySelectorAll("button")) : (btnEl ? [btnEl] : []);
+  const origText = btnEl ? btnEl.innerText : "";
+
+  rowBtns.forEach(b => { b.disabled = true; });
+  if (btnEl) btnEl.innerText = "⏳...";
+
+  try {
+    const res = await postScoutApi({
+      action: "resolveVerificationAlert",
+      scoutId: reqScoutId,
+      claimKey: cleanKey,
+      status: statusUp
+    });
+    if (!res || !res.ok) throw new Error((res && res.error) || "Failed to update alert.");
+
+    cachedActionQueue.verificationAlerts = (cachedActionQueue.verificationAlerts || []).filter(al => {
+      if (!al || al.scoutId !== reqScoutId) return true;
+      const alKey = String(al.claim || "").trim().toLowerCase().slice(0, 90);
+      return alKey !== cleanKey;
+    });
+    if (typeof cachedNetworkPulse !== "undefined") {
+      cachedNetworkPulse = null;
+      cachedPulseMandate = "";
+    }
+    if (res.entityMeta) {
+      if (typeof syncCandidateCacheFromProfileRes_ === "function") syncCandidateCacheFromProfileRes_(res);
+      if (window.currentScoutId === reqScoutId) {
+        window._currentProfileMeta = res.entityMeta;
+      }
+    }
+    renderActionQueue_();
+    if (typeof showToast === "function") {
+      showToast(statusUp === "CORROBORATED" ? "✓ Marked verified & cleared from alerts." : "✕ Alert dismissed.");
+    }
+  } catch (err) {
+    alert("⚠️ Alert update notice: " + (err && err.message ? err.message : err));
+    rowBtns.forEach(b => { b.disabled = false; });
+    if (btnEl) btnEl.innerText = origText;
   }
 }
 
