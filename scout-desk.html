@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest-scout.json">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23f97316'/%3E%3C/svg%3E">
   <link rel="apple-touch-icon" href="logo-192.png">
-<link rel="stylesheet" href="css/scout.css?v=11">
+<link rel="stylesheet" href="css/scout.css?v=12">
 </head>
 <body>
 
@@ -115,7 +115,7 @@
           <input type="file" id="genericFileInput" accept="image/*,.jpg,.jpeg,.png,.webp,application/pdf,.pdf,text/plain,.txt,audio/*,.m4a,.mp3,.wav,.ogg,.webm,.aac" multiple style="display:none;" onchange="handleGenericFilesSelected(event)">
         </div>
         <div class="composer-tools-right">
-          <span style="font-size: 0.72rem; color: var(--text-muted);">🌐 Auto-Detect</span>
+          <span style="font-size: 0.72rem; color: var(--text-muted); cursor: help;" title="Automatically detects sector/domain, role, and outreach language from your notes, attachments, or listing URL">🌐 Auto-Detect</span>
           <button type="button" class="focus-toggle-btn" id="btnToggleFocus" onclick="toggleAnalysisFocusInput()">🎯 + Focus</button>
         </div>
       </div>
@@ -279,6 +279,11 @@
           <label for="editSecondaryPhones">Secondary Phones (comma-separated)</label>
           <input type="text" id="editSecondaryPhones" placeholder="+39 ..., +44 ...">
         </div>
+        <div class="contact-edit-field" style="grid-column: 1 / -1;">
+          <label for="editSecondaryNames">Alias / Alternate Names (aka, comma-separated, max 6)</label>
+          <input type="text" id="editSecondaryNames" placeholder="e.g. Cla Bear, nickname...">
+        </div>
+        
         <div class="contact-edit-field" id="editArchiveReasonWrap" style="grid-column: 1 / -1; display: none;">
           <label for="editArchiveReason">Archive Reason (Optional — use "duplicate" or "test" to keep Taste Memory clean)</label>
           <input type="text" id="editArchiveReason" placeholder="e.g. duplicate, test, or not aligned">
@@ -448,9 +453,16 @@
         </div>
         <textarea class="draft-textarea" id="draftContent" oninput="updateWordCount()"></textarea>
 
+        <div class="draft-tweak-row">
+          <input type="text" id="draftTweakInput" placeholder="✨ Steer rewrite (e.g. shorter, informal tu, ask about budget)..." autocomplete="off" maxlength="300" onkeydown="if (event.key === 'Enter') { event.preventDefault(); tweakCurrentDraft(); }">
+          <button type="button" class="btn-pill push" id="btnTweakDraft" onclick="tweakCurrentDraft()">↻ Redraft</button>
+        </div>
+
         <div class="action-row" style="margin-bottom: 18px;">
           <button class="btn-action highlight" onclick="copyCurrentDraft()">📋 Copy Draft</button>
-          <a class="btn-action whatsapp" id="btnLaunchApp" href="#" target="_blank">📲 Send WhatsApp</a>
+          <a class="btn-action whatsapp" id="btnLaunchApp" href="#" target="_blank" rel="noopener noreferrer">📲 Send WhatsApp</a>
+          <a class="btn-action gmail-web" id="btnLaunchGmailWeb" href="#" target="_blank" rel="noopener noreferrer" style="display: none;">🌐 Gmail Web</a>
+          <button type="button" class="btn-action" id="btnScheduleCalendar" onclick="openGoogleCalendarSchedule()" title="Open a pre-filled Google Calendar invite">📅 Schedule</button>
           <button class="btn-action" onclick="markCandidateContacted()">✅ Mark Contacted</button>
         </div>
 
@@ -735,6 +747,9 @@
     </div>
     <label for="mergeDuplicateSelect">Select Duplicate Record to Absorb &amp; Delete</label>
     <select id="mergeDuplicateSelect" style="width:100%;background:var(--bg-surface-elevated);border:1px solid var(--border);border-radius:8px;color:var(--text-main);padding:11px;font-size:0.9rem;margin-bottom:12px;outline:none;"></select>
+    <label for="mergeSearchInput">Or Search Cloud Profiles (name, handle, email, alias)</label>
+    <input type="text" id="mergeSearchInput" placeholder="Type 2+ chars to find older duplicate..." autocomplete="off" oninput="searchMergeDuplicateTargets_(this.value)" style="margin-bottom: 8px;">
+    <div id="mergeSearchResults" class="merge-search-results"></div>
     <label for="mergeManualId">Or Enter Duplicate Scout ID (if not loaded yet)</label>
     <input type="text" id="mergeManualId" placeholder="SCT_XXXXXXXX" autocomplete="off" style="margin-bottom: 12px;">
     <div style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 16px; line-height: 1.45;">
@@ -807,9 +822,9 @@
 </div>
 <div id="clientBriefPrintArea" aria-hidden="true"></div>
 <div id="toast">Message copied to clipboard!</div>
-<script src="js/scout-api.js?v=8"></script>
+<script src="js/scout-api.js?v=9"></script>
 <script src="js/scout-intake.js?v=7"></script>
-<script src="js/scout-workspace.js?v=14"></script>
-<script src="js/scout-pipeline-actions.js?v=13"></script>
+<script src="js/scout-workspace.js?v=15"></script>
+<script src="js/scout-pipeline-actions.js?v=14"></script>
 </body>
 </html>
