@@ -309,17 +309,57 @@
     }
   }
 
+  function matchesChronicleFilter_(evt, filterKey) {
+    const fk = String(filterKey || "ALL").toUpperCase();
+    if (fk === "ALL") return true;
+    const sc = String((evt && evt.sourceChannel) || "").toUpperCase();
+    const et = String((evt && evt.eventType) || "").toUpperCase();
+    const dv = String((evt && evt.deviceTag) || "").toLowerCase();
+    if (fk === "AUDIO") return et === "WEARABLE_LONGFORM_AUDIO" || et === "POV_VIDEO_CAPTURE" || et.indexOf("AUDIO") !== -1 || dv === "i8";
+    if (fk === "EMAIL") return sc === "GMAIL" || et.indexOf("GMAIL") !== -1;
+    if (fk === "MSG") return sc === "TASKER_NOTIF" || sc === "PHONE_CALL" || /(WHATSAPP|INSTAGRAM|TELEGRAM|LINKEDIN|PHONE_CALL)/.test(et);
+    if (fk === "RECON") return sc === "DEEP_RECON" || et === "DEEP_RECON_INVESTIGATION";
+    if (fk === "PINS") return et === "CHAT_PINNED_INSIGHT";
+    return true;
+  }
+
+  function setChronicleFilter(filterKey) {
+    const fk = String(filterKey || "ALL").toUpperCase();
+    window._activeChronicleFilter = fk;
+    const bar = document.getElementById("chronicleFilterRow");
+    if (bar) {
+      bar.querySelectorAll(".pf-pill").forEach(btn => {
+        btn.classList.toggle("active", String(btn.dataset.ch || "").toUpperCase() === fk);
+      });
+    }
+    renderChronicleList_(Array.isArray(window._currentChronicleArr) ? window._currentChronicleArr : []);
+  }
+
   function renderChronicleList_(chronicleArr) {
     const chronicleBox = document.getElementById("resChronicleBox");
     const chronicleList = document.getElementById("resChronicleList");
     if (!chronicleBox || !chronicleList) return;
 
+    window._currentChronicleArr = Array.isArray(chronicleArr) ? chronicleArr.slice() : [];
+    const activeFilter = String(window._activeChronicleFilter || "ALL").toUpperCase();
+    const bar = document.getElementById("chronicleFilterRow");
+    if (bar) {
+      bar.querySelectorAll(".pf-pill").forEach(btn => {
+        btn.classList.toggle("active", String(btn.dataset.ch || "").toUpperCase() === activeFilter);
+      });
+    }
+
     const safeEscape = (typeof escapeHtml === "function")
       ? escapeHtml
       : s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
-    if (Array.isArray(chronicleArr) && chronicleArr.length > 0) {
-      const events = chronicleArr.slice().reverse();
+    if (window._currentChronicleArr.length > 0) {
+      const events = window._currentChronicleArr.slice().reverse().filter(evt => matchesChronicleFilter_(evt, activeFilter));
+      if (!events.length) {
+        chronicleList.innerHTML = `<div style="font-size:0.8rem;color:var(--text-muted);padding:8px 0;">No events match the selected channel filter.</div>`;
+        chronicleBox.style.display = "block";
+        return;
+      }
       chronicleList.innerHTML = events.map(evt => {
         const d = evt?.timestamp ? new Date(evt.timestamp) : null;
         const dateLabel = (d && !isNaN(d.getTime())) ? d.toLocaleString() : String(evt?.timestamp || "");
@@ -904,6 +944,7 @@ function renderNetworkOverlaps_(overlapsArr) {
           </button>
           <div class="overlap-item-actions">
             ${!isDirect ? `<button type="button" class="btn-pill push" data-scout-id="${sidEsc}" onclick="confirmOverlapEdge(this.dataset.scoutId, this)" title="Verify and save connection to graph">🔗 Link Edge</button>` : ""}
+            ${(!isDirect && it.bestBridgeScoutId) ? `<button type="button" class="btn-pill" data-connector-id="${safeEscape(it.bestBridgeScoutId)}" data-target-name="${safeEscape(it.name || "Contact")}" onclick="openAskIntroDraft(this.dataset.connectorId, this.dataset.targetName, this)" title="Draft a warm intro request to ${safeEscape(it.bestBridgeName || "connector")}">🤝 Ask Intro</button>` : ""}
             <button type="button" class="btn-pill" data-scout-id="${sidEsc}" onclick="openDeepLinkedScoutProfile_(this.dataset.scoutId, { fromPipeline: true })">Open →</button>
           </div>
         </div>
@@ -947,6 +988,33 @@ async function confirmOverlapEdge(targetScoutId, btnEl) {
       if (btnEl) { btnEl.disabled = false; btnEl.innerText = orig; }
     }
   }
+async function openAskIntroDraft(connectorId, targetName, btnEl) {
+    const cleanConn = String(connectorId || "").trim();
+    const cleanTarget = String(targetName || "this contact").trim();
+    if (!cleanConn || cleanConn.indexOf("SCT_") !== 0) return;
+
+    const ok = await openDeepLinkedScoutProfile_(cleanConn, { fromPipeline: true, initialTab: "act", triggerBtn: btnEl });
+    if (!ok) return;
+
+    const connName = (document.getElementById("resName")?.innerText || "").trim();
+    const first = connName ? connName.split(/\s+/)[0] : "";
+    const isIt = /^\s*(\+39|0039)/.test(String(currentPhone || "")) || /\.it$/i.test(String(currentEmail || ""));
+    const introDraft = isIt
+      ? `Ciao${first ? " " + first : ""}, spero tutto bene! Ho notato che conosci ${cleanTarget} — ti dispiacerebbe metterci in contatto con una breve presentazione? Grazie mille.`
+      : `Hi${first ? " " + first : ""}, hope you're well! I noticed you know ${cleanTarget} — would you be open to making a quick warm intro when convenient? Appreciate it.`;
+
+    const chanKey = (typeof currentActiveChannel === "string" && currentActiveChannel) ? currentActiveChannel : "whatsapp";
+    if (typeof activeDrafts === "object" && activeDrafts) activeDrafts[chanKey] = introDraft;
+    const draftEl = document.getElementById("draftContent");
+    if (draftEl) {
+      draftEl.value = introDraft;
+      if (typeof updateWordCount === "function") updateWordCount();
+      draftEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      draftEl.focus();
+    }
+    if (typeof showToast === "function") showToast(`🤝 Intro draft ready for ${connName || cleanConn}!`);
+  }
+
 async function draftFromNextMove(useCurrentTab = false, tweakOpts = null) {
     const moveBtn = document.getElementById("btnDraftFromMove");
     const tabBtn = document.getElementById("btnDraftThisTab");
@@ -1614,6 +1682,7 @@ function renderLatestDelta_(data) {
     if (dLangSel) dLangSel.value = "";
     const twIn = document.getElementById("draftTweakInput");
     if (twIn) twIn.value = "";
+    window._activeChronicleFilter = "ALL";
     const briefBox = document.getElementById("preMeetingBriefBox");
       if (briefBox) briefBox.style.display = "none";
       const briefContent = document.getElementById("preMeetingBriefContent");
@@ -1770,7 +1839,12 @@ const scopeRow = document.getElementById("resScopeRow");
       chips.push(`<span class="scope-chip">⏱️ ${Number(profMeta.cadenceDays)}d cadence</span>`);
     }
     if (profMeta.locationTag) {
-      chips.push(`<span class="scope-chip">📍 ${safeEscape(profMeta.locationTag)}</span>`);
+      chips.push(`<button type="button" class="scope-chip scope-pivot-btn" data-q="${safeEscape(profMeta.locationTag)}" onclick="pivotToPipelineFilter(this.dataset.q)" title="Filter Pipeline by location">📍 ${safeEscape(profMeta.locationTag)}</button>`);
+    }
+    const cleanEmForDom = cleanField(data.email).toLowerCase();
+    const emDomM = cleanEmForDom.match(/@([a-z0-9.-]+\.[a-z]{2,})$/i);
+    if (emDomM && emDomM[1] && !/^(gmail|googlemail|icloud|me|mac|yahoo|ymail|hotmail|outlook|live|msn|proton|protonmail|pm|aol|libero|virgilio|alice|tin|tiscali|pec|aruba|fastwebnet|gmx|mail|example|test)\./i.test(emDomM[1])) {
+      chips.push(`<button type="button" class="scope-chip scope-pivot-btn" data-q="${safeEscape("@" + emDomM[1])}" onclick="pivotToPipelineFilter(this.dataset.q)" title="Filter Pipeline by company domain">🏢 @${safeEscape(emDomM[1])}</button>`);
     }
     if (String(profMeta.mandateScope || "").toUpperCase() === "CLIENT_RESTRICTED") {
       chips.push(`<span class="mandate-chip restricted">🔒 CLIENT RESTRICTED</span>`);
