@@ -946,25 +946,33 @@ async function confirmOverlapEdge(targetScoutId, btnEl) {
       alert("⚠️ Graph edge notice: " + (err && err.message ? err.message : err));
       if (btnEl) { btnEl.disabled = false; btnEl.innerText = orig; }
     }
-  }async function draftFromNextMove(useCurrentTab = false) {
+  }
+async function draftFromNextMove(useCurrentTab = false, tweakOpts = null) {
     const moveBtn = document.getElementById("btnDraftFromMove");
     const tabBtn = document.getElementById("btnDraftThisTab");
-    const activeBtn = useCurrentTab ? (tabBtn || moveBtn) : (moveBtn || tabBtn);
+    const tweakBtn = document.getElementById("btnTweakDraft");
+    const isTweak = Boolean(tweakOpts && tweakOpts.currentDraft && tweakOpts.tweakInstruction);
+    const activeBtn = isTweak ? (tweakBtn || moveBtn) : (useCurrentTab ? (tabBtn || moveBtn) : (moveBtn || tabBtn));
     const reqScoutId = String(window.currentScoutId || "").trim();
-    if (!activeBtn || activeBtn.disabled || (moveBtn && moveBtn.disabled) || (tabBtn && tabBtn.disabled) || !reqScoutId || reqScoutId.indexOf("SCT_") !== 0) return;
+    if (!activeBtn || activeBtn.disabled || (moveBtn && moveBtn.disabled) || (tabBtn && tabBtn.disabled) || (tweakBtn && tweakBtn.disabled) || !reqScoutId || reqScoutId.indexOf("SCT_") !== 0) return;
 
     const orig = activeBtn.innerText;
     if (moveBtn) moveBtn.disabled = true;
     if (tabBtn) tabBtn.disabled = true;
-    activeBtn.innerText = "⏳ Drafting...";
+    if (tweakBtn) tweakBtn.disabled = true;
+    activeBtn.innerText = isTweak ? "⏳ Rewriting..." : "⏳ Drafting...";
 
     try {
       const reqPayload = {
         action: "draftFromNextMove",
         scoutId: reqScoutId
       };
-      if (useCurrentTab && typeof currentActiveChannel === "string" && currentActiveChannel) {
+      if ((useCurrentTab || isTweak) && typeof currentActiveChannel === "string" && currentActiveChannel) {
         reqPayload.channel = currentActiveChannel;
+      }
+      if (isTweak) {
+        reqPayload.currentDraft = String(tweakOpts.currentDraft).slice(0, 2000);
+        reqPayload.tweakInstruction = String(tweakOpts.tweakInstruction).slice(0, 300);
       }
       const langVal = String(document.getElementById("draftLangSelect")?.value || "").trim().toLowerCase();
       if (langVal) reqPayload.lang = langVal;
@@ -982,20 +990,45 @@ async function confirmOverlapEdge(targetScoutId, btnEl) {
         const draftEl = document.getElementById("draftContent");
         if (draftEl) draftEl.value = String(res.draft);
       }
+      if (isTweak && res.aiGenerated !== false) {
+        const twIn = document.getElementById("draftTweakInput");
+        if (twIn) twIn.value = "";
+      }
       const draftBox = document.getElementById("draftContent");
       if (draftBox) draftBox.focus();
       if (typeof showToast === "function") {
-        showToast(res.aiGenerated === false
-          ? "✉️ Template draft ready (AI busy)."
-          : (`✉️ Draft ready${res.focusUsed ? (" · " + res.focusUsed) : ""}!`));
+        if (isTweak && res.aiGenerated === false) {
+          showToast("⚠️ AI busy — kept your current draft.");
+        } else {
+          showToast(res.aiGenerated === false
+            ? "✉️ Template draft ready (AI busy)."
+            : (isTweak ? "✨ Draft refined!" : (`✉️ Draft ready${res.focusUsed ? (" · " + res.focusUsed) : ""}!`)));
+        }
       }
     } catch (err) {
       alert("⚠️ Draft notice: " + (err && err.message ? err.message : err));
     } finally {
       if (moveBtn) moveBtn.disabled = false;
       if (tabBtn) tabBtn.disabled = false;
+      if (tweakBtn) tweakBtn.disabled = false;
       activeBtn.innerText = orig;
     }
+  }
+
+  function tweakCurrentDraft() {
+    const draftText = String(document.getElementById("draftContent")?.value || "").trim();
+    const twIn = document.getElementById("draftTweakInput");
+    const instr = String(twIn?.value || "").trim();
+    if (!draftText) {
+      alert("Generate or write a draft first before asking for a rewrite.");
+      return;
+    }
+    if (!instr) {
+      if (twIn) twIn.focus();
+      alert("Enter a short tweak instruction (e.g. shorter, informal tu, ask about budget).");
+      return;
+    }
+    draftFromNextMove(true, { currentDraft: draftText, tweakInstruction: instr });
   }
 
 function sanitizeBriefText_(rawText) {
@@ -1069,6 +1102,7 @@ function sanitizeBriefText_(rawText) {
       meta.claimsToVerify.forEach(cl => {
         if (!cl || !cl.claim) return;
         const st = String(cl.status || "UNVERIFIED").toUpperCase();
+        if (st === "DISMISSED") return;
         const cTxt = sanitizeBriefText_(cl.claim);
         const nTxt = cl.note ? sanitizeBriefText_(cl.note) : "";
         if (cTxt) {
@@ -1578,7 +1612,9 @@ function renderLatestDelta_(data) {
     if (chatQIn) chatQIn.value = "";
     const dLangSel = document.getElementById("draftLangSelect");
     if (dLangSel) dLangSel.value = "";
- const briefBox = document.getElementById("preMeetingBriefBox");
+    const twIn = document.getElementById("draftTweakInput");
+    if (twIn) twIn.value = "";
+    const briefBox = document.getElementById("preMeetingBriefBox");
       if (briefBox) briefBox.style.display = "none";
       const briefContent = document.getElementById("preMeetingBriefContent");
       if (briefContent) briefContent.innerHTML = "";
@@ -1874,7 +1910,8 @@ const scopeRow = document.getElementById("resScopeRow");
   if (editSecEmEl) editSecEmEl.value = Array.isArray(profMeta.secondaryEmails) ? profMeta.secondaryEmails.join(", ") : "";
   if (editSecHdEl) editSecHdEl.value = Array.isArray(profMeta.secondaryHandles) ? profMeta.secondaryHandles.join(", ") : "";
   if (editSecPhEl) editSecPhEl.value = Array.isArray(profMeta.secondaryPhones) ? profMeta.secondaryPhones.join(", ") : "";
-
+  const editSecNmEl = document.getElementById("editSecondaryNames");
+  if (editSecNmEl) editSecNmEl.value = Array.isArray(profMeta.secondaryNames) ? profMeta.secondaryNames.join(", ") : "";
   if (editStageEl) {
     const st = String(data.engagementStage || "").trim().toUpperCase();
     const promotedOpt = editStageEl.querySelector('option[value="PROMOTED"]');
@@ -2047,7 +2084,7 @@ const claimsBox = document.getElementById("resClaimsBox");
     if (claims.length > 0) {
       claimsList.innerHTML = claims.map(cl => {
         const st = String((cl && cl.status) || "UNVERIFIED").toUpperCase();
-        const stCls = (st === "CONTRADICTION" || st === "CORROBORATED") ? st : "UNVERIFIED";
+        const stCls = (st === "CONTRADICTION" || st === "CORROBORATED" || st === "DISMISSED") ? st : "UNVERIFIED";
         return `<div class="claim-row"><span class="claim-status ${stCls}">${safeEscape(st)}</span><b>${safeEscape(cl.claim || "")}</b>${cl.note ? ` — ${safeEscape(cl.note)}` : ""}</div>`;
       }).join("");
       claimsBox.style.display = "block";
