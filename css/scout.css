@@ -1910,5 +1910,41 @@
     border-radius: 99px;
     letter-spacing: 0.2px;
   }
-
+/* Batch P5: Gold Top Tabs, Dismissed Claim Pill, Draft Tweak Bar, Gmail Web & Merge Search */
+  .mode-btn.active {
+    background: rgba(197, 160, 89, 0.2);
+    color: var(--gold, #f6e4b8);
+    box-shadow: inset 0 0 0 1px rgba(197, 160, 89, 0.38), 0 2px 8px rgba(0, 0, 0, 0.4);
+  }
+  .claim-status.DISMISSED {
+    background: rgba(148, 163, 184, 0.14);
+    color: #94a3b8;
+    text-decoration: line-through;
+  }
+  .draft-tweak-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin: -8px 0 12px 0;
+    flex-wrap: wrap;
+  }
+  .draft-tweak-row input {
+    flex: 1;
+    min-width: 190px;
+    margin-bottom: 0;
+    padding: 8px 10px;
+    font-size: 0.82rem;
+  }
+  .btn-action.gmail-web {
+    border-color: rgba(56, 189, 248, 0.45);
+    color: #bae6fd;
+  }
+  .merge-search-results {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: -4px 0 12px 0;
+    max-height: 150px;
+    overflow-y: auto;
+  }
 
